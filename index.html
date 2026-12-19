@@ -147,8 +147,8 @@
             const installments = [];
             const startAkadBudi = addMonths(today, -3);
 
-            // Generate 40 monthly installments for Budi Santoso (Blok A-01)
-            for (let i = 1; i <= 40; i++) {
+            // Generate 32 monthly installments (flat Rp 1.000.000/bln) for Budi Santoso (Blok A-01)
+            for (let i = 1; i <= 32; i++) {
                 const status = i <= 2 ? 'Lunas' : (i === 3 ? 'Menunggu Verifikasi' : 'Belum Bayar');
                 const due = addMonths(startAkadBudi, i);
                 installments.push({
@@ -156,7 +156,7 @@
                     plotId: 'PLT-A01',
                     bulanKe: i,
                     jatuhTempo: due,
-                    nominal: 800000,
+                    nominal: FLAT_CICILAN_PER_KAVLING,
                     status,
                     paidDate: i <= 3 ? due : null,
                     method: i <= 3 ? 'Transfer BRI' : null,
@@ -207,15 +207,15 @@
                             tanggalAkad: startAkadBudi,
                             groupId: 'GRP-SEED-001',
                             skema: 'Cicilan',
-                            paket: 'Paket A (40 Bulan)',
+                            paket: 'Flat Rp 1.000.000/bln (32 Bulan)',
                             bookingFee: 250000,
                             biayaPpjb: 1500000,
                             biayaPecahSertifikat: 5000000,
                             biayaLegalitas: 15000000,
                             potonganPembatalanPct: 20,
                             dp: 3000000,
-                            tenor: 40,
-                            cicilanPerBulan: 800000,
+                            tenor: 32,
+                            cicilanPerBulan: FLAT_CICILAN_PER_KAVLING,
                             tglJatuhTempo: 10
                         }
                     },
@@ -241,15 +241,15 @@
                             tanggalAkad: '',
                             groupId: 'GRP-SEED-002',
                             skema: 'Cicilan',
-                            paket: 'Paket A (40 Bulan)',
+                            paket: 'Flat Rp 1.000.000/bln (32 Bulan)',
                             bookingFee: 250000,
                             biayaPpjb: 1500000,
                             biayaPecahSertifikat: 5000000,
                             biayaLegalitas: 15000000,
                             potonganPembatalanPct: 20,
                             dp: 3000000,
-                            tenor: 40,
-                            cicilanPerBulan: 800000,
+                            tenor: 32,
+                            cicilanPerBulan: FLAT_CICILAN_PER_KAVLING,
                             tglJatuhTempo: 10
                         }
                     },
@@ -307,7 +307,19 @@
                         tipe: 'Masuk',
                         kategori: 'Cicilan Kavling',
                         deskripsi: 'Angsuran Bulan ke-1 Blok A-01 (Budi Santoso)',
-                        nominal: 800000,
+                        nominal: FLAT_CICILAN_PER_KAVLING,
+                        metode: 'Transfer BRI',
+                        sumber: 'Otomatis',
+                        sumberDana: 'Kas Proyek',
+                        proofImage: null
+                    },
+                    {
+                        id: 'KAS-100003',
+                        tanggal: addMonths(startAkadBudi, 2),
+                        tipe: 'Masuk',
+                        kategori: 'Cicilan Kavling',
+                        deskripsi: 'Angsuran Bulan ke-2 Blok A-01 (Budi Santoso)',
+                        nominal: FLAT_CICILAN_PER_KAVLING,
                         metode: 'Transfer BRI',
                         sumber: 'Otomatis',
                         sumberDana: 'Kas Proyek',
@@ -2531,7 +2543,54 @@
                                     <p class="text-sm font-medium text-slate-500">Tidak ada kavling atau nasabah yang cocok dengan pencarian.</p>
                                 </div>
                             ` : `
-                                <div class="overflow-x-auto">
+                                <!-- Mobile Friendly Touch Cards (Admin Master Kavling) -->
+                                <div class="md:hidden divide-y divide-slate-100">
+                                    ${filteredPlots.map(p => `
+                                        <div class="p-4 space-y-3 hover:bg-slate-50/70 transition">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div>
+                                                    <div class="font-extrabold text-slate-900 text-base leading-tight">Blok ${p.code}</div>
+                                                    <div class="text-xs text-slate-500 mt-0.5">${p.size} • <span class="font-bold text-emerald-800">${formatRupiah(p.price)}</span></div>
+                                                </div>
+                                                <div class="text-right shrink-0">
+                                                    ${getStatusBadge(p.status)}
+                                                    ${p.buyer && p.status === 'Booking' ? `<div class="text-[10px] text-amber-600 font-semibold mt-1"><i class="fa-solid fa-lock mr-0.5"></i>Login Terkunci</div>` : ''}
+                                                    ${p.buyer && p.buyer.loginEnabled ? `<div class="text-[10px] text-emerald-700 font-semibold mt-1"><i class="fa-solid fa-unlock mr-0.5"></i>Login Aktif</div>` : ''}
+                                                </div>
+                                            </div>
+                                            ${p.buyer ? `
+                                                <div class="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-xs">
+                                                    <div class="font-bold text-slate-800">${p.buyer.name}</div>
+                                                    <div class="text-slate-500 truncate">${p.buyer.wa} • ${p.buyer.email}</div>
+                                                </div>
+                                            ` : `<div class="text-xs text-slate-400 italic">Unit masih tersedia, belum ada pembeli.</div>`}
+                                            <div class="grid grid-cols-2 gap-2 pt-1">
+                                                ${p.status === 'Available' ? `
+                                                    <button onclick="openEditPlotPriceModal('${p.id}')" class="py-2.5 px-3 bg-slate-100 active:scale-95 text-slate-700 border border-slate-200 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-pen"></i> Ubah Harga
+                                                    </button>
+                                                    <button onclick="openAddBookingModal('${p.id}')" class="py-2.5 px-3 bg-emerald-800 active:scale-95 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-user-plus"></i> Jual / Booking
+                                                    </button>
+                                                ` : p.status === 'Booking' ? `
+                                                    <button onclick="openValidateAkadModal('${p.id}')" class="col-span-2 py-2.5 px-3 bg-amber-500 active:scale-95 text-emerald-950 text-xs font-extrabold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-check-double"></i> Validasi Akad & Aktifkan Login
+                                                    </button>
+                                                ` : `
+                                                    <button onclick="openPlotProgressModal('${p.id}')" class="py-2.5 px-3 bg-slate-100 active:scale-95 text-slate-800 border border-slate-200 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-list-check"></i> Sisa Cicilan
+                                                    </button>
+                                                    <button onclick="openMouModal('${p.id}')" class="py-2.5 px-3 bg-emerald-50 active:scale-95 text-emerald-800 border border-emerald-200 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-file-pdf"></i> MOU Akad
+                                                    </button>
+                                                `}
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+
+                                <!-- Desktop & Tablet Table -->
+                                <div class="hidden md:block overflow-x-auto">
                                     <table class="w-full text-left text-sm">
                                         <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
                                             <tr>
@@ -2692,6 +2751,155 @@
                                 </div>
                             `}
                         </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- TAB 3: KEUANGAN & BUKU BESAR PROYEK -->
+                    ${adminActiveTab === 'keuangan' ? `
+                        <div class="space-y-5">
+                            <!-- Ringkasan Keuangan Terpisah: Omzet Kavling, Cicilan 40 Bln, Uang Booking -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Omzet Kavling</span>
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm">
+                                            <i class="fa-solid fa-building-columns"></i>
+                                        </span>
+                                    </div>
+                                    <div class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">${formatRupiah(totalOmzetKavling)}</div>
+                                    <div class="text-[11px] text-slate-500 mt-1">${bookedOrSoldPlots.length} Unit terjual / booking (harga kavling saja)</div>
+                                </div>
+
+                                <div class="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-200 shadow-sm">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-semibold text-emerald-800 uppercase tracking-wider">Kavling Cicilan 40 Bulan</span>
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm">
+                                            <i class="fa-solid fa-calendar-days"></i>
+                                        </span>
+                                    </div>
+                                    <div class="text-xl sm:text-2xl font-extrabold text-emerald-900 mt-1">${totalKavling40Bulan} <span class="text-sm font-semibold text-slate-500">Kavling</span></div>
+                                    <div class="text-[11px] text-emerald-700 mt-1">Nilai omzet: <strong>${formatRupiah(totalOmzet40Bulan)}</strong></div>
+                                </div>
+
+                                <div class="bg-gradient-to-br from-amber-50 to-amber-100/70 rounded-2xl p-4 sm:p-5 border border-amber-300 shadow-sm sm:col-span-2 lg:col-span-1">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-xs font-bold text-amber-800 uppercase tracking-wider">Uang Booking (Terpisah)</span>
+                                        <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center text-sm">
+                                            <i class="fa-solid fa-ticket"></i>
+                                        </span>
+                                    </div>
+                                    <div class="text-xl sm:text-2xl font-extrabold text-amber-900 mt-1">${formatRupiah(totalUangBookingTerpisah)}</div>
+                                    <div class="text-[11px] text-amber-800 mt-1 flex flex-wrap items-center justify-between gap-1">
+                                        <span>Keluar: <strong>${formatRupiah(totalKasKeluarBooking)}</strong></span>
+                                        <span>Sisa: <strong>${formatRupiah(sisaSaldoBooking)}</strong></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Ringkasan Arus Kas Utama Proyek -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                                <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm">
+                                    <div class="text-xs font-medium text-emerald-700">Total Kas Masuk (Proyek)</div>
+                                    <div class="text-xl font-extrabold text-emerald-900 mt-1">${formatRupiah(totalKasMasuk)}</div>
+                                </div>
+                                <div class="bg-white rounded-2xl p-4 border border-rose-200 shadow-sm">
+                                    <div class="text-xs font-medium text-rose-700">Total Kas Keluar (Kas Utama)</div>
+                                    <div class="text-xl font-extrabold text-rose-800 mt-1">${formatRupiah(totalKasKeluarProyek)}</div>
+                                </div>
+                                <div class="bg-emerald-900 text-white rounded-2xl p-4 shadow-sm">
+                                    <div class="text-xs font-medium text-emerald-200">Saldo Kas Bersih Proyek</div>
+                                    <div class="text-xl font-extrabold text-amber-400 mt-1">${formatRupiah(saldoKasBersih)}</div>
+                                </div>
+                            </div>
+
+                            <!-- Buku Besar / Buku Kas Proyek -->
+                            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                                <div class="p-4 border-b border-slate-100 flex flex-col gap-3">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                        <div>
+                                            <h3 class="font-bold text-slate-900">Buku Besar / Buku Kas Proyek</h3>
+                                            <p class="text-xs text-slate-500">Semua catatan pemasukan & pengeluaran proyek (termasuk cetak struk thermal RPP02N).</p>
+                                        </div>
+                                        <div class="flex md:hidden items-center gap-2">
+                                            <button onclick="exportCashbookExcel()" class="flex-1 py-2 px-3 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition inline-flex items-center justify-center gap-1.5">
+                                                <i class="fa-solid fa-file-excel"></i> Excel
+                                            </button>
+                                            <button onclick="openAddCashbookModal()" class="flex-1 py-2 px-3 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition inline-flex items-center justify-center gap-1.5">
+                                                <i class="fa-solid fa-plus"></i> Catat Kas
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-col sm:flex-row gap-2.5 justify-between">
+                                        <div class="relative flex-1 max-w-sm">
+                                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+                                            <input type="text" value="${cashbookSearch}" oninput="cashbookSearch=this.value; render()" placeholder="Cari keterangan, kategori, atau metode..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                        </div>
+                                        <select onchange="cashbookFilter=this.value; render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                            <option value="ALL" ${cashbookFilter==='ALL'?'selected':''}>Semua Transaksi</option>
+                                            <option value="Masuk" ${cashbookFilter==='Masuk'?'selected':''}>Kas Masuk (+)</option>
+                                            <option value="Keluar" ${cashbookFilter==='Keluar'?'selected':''}>Kas Keluar (-)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                ${filteredCashbook.length === 0 ? `
+                                    <div class="p-10 text-center text-slate-400">
+                                        <i class="fa-solid fa-book-open text-3xl mb-2"></i>
+                                        <p class="text-sm font-medium text-slate-500">Belum ada catatan transaksi Buku Kas yang sesuai.</p>
+                                    </div>
+                                ` : `
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left text-sm">
+                                            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                                                <tr>
+                                                    <th class="px-4 py-3 font-semibold">Tanggal</th>
+                                                    <th class="px-4 py-3 font-semibold">Kategori & Keterangan</th>
+                                                    <th class="px-4 py-3 font-semibold">Metode</th>
+                                                    <th class="px-4 py-3 font-semibold text-right">Nominal</th>
+                                                    <th class="px-4 py-3 font-semibold text-right">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100">
+                                                ${filteredCashbook.map(k => `
+                                                    <tr class="hover:bg-slate-50/70 transition">
+                                                        <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600">${formatDate(k.tanggal)}</td>
+                                                        <td class="px-4 py-3">
+                                                            <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${k.tipe === 'Masuk' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}">${k.tipe}</span>
+                                                                <span class="font-semibold text-slate-900 text-xs">${k.kategori}</span>
+                                                                ${k.sumberDana === 'Dana Booking' ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Dana Booking</span>` : ''}
+                                                            </div>
+                                                            <div class="text-xs text-slate-600">${k.deskripsi}</div>
+                                                            ${k.pengambil ? `<div class="text-[11px] text-rose-700 mt-0.5"><i class="fa-solid fa-user mr-1"></i>Pengambil: <strong>${k.pengambil}</strong></div>` : ''}
+                                                        </td>
+                                                        <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600">${k.metode}</td>
+                                                        <td class="px-4 py-3 whitespace-nowrap text-right font-bold ${k.tipe === 'Masuk' ? 'text-emerald-800' : 'text-rose-700'}">
+                                                            ${k.tipe === 'Masuk' ? '+' : '-'} ${formatRupiah(k.nominal)}
+                                                        </td>
+                                                        <td class="px-4 py-3 whitespace-nowrap text-right space-x-1">
+                                                            ${k.proofImage ? `
+                                                                <button onclick="openCashbookProofModal('${k.id}')" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition" title="Lihat Bukti Foto">
+                                                                    <i class="fa-regular fa-image"></i>
+                                                                </button>
+                                                            ` : ''}
+                                                            ${k.tipe === 'Keluar' ? `
+                                                                <button onclick="openCashbookPrintModal('${k.id}', 'thermal')" class="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition" title="Cetak Struk Thermal / Kuitansi">
+                                                                    <i class="fa-solid fa-print"></i> Cetak
+                                                                </button>
+                                                            ` : ''}
+                                                            ${k.sumber !== 'Otomatis' ? `
+                                                                <button onclick="deleteCashbookEntry('${k.id}')" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg transition" title="Hapus Transaksi">
+                                                                    <i class="fa-solid fa-trash"></i>
+                                                                </button>
+                                                            ` : ''}
+                                                        </td>
+                                                    </tr>
+                                                `).join('')}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                `}
+                            </div>
                         </div>
                     ` : ''}
 
