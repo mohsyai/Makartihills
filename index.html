@@ -37,10 +37,11 @@
         }
     </script>
     <style>
-        /* Print styles for digital receipt & MOU Akad */
+        /* Print styles for digital receipt, thermal receipt (58mm RPP02N) & MOU Akad */
         @media print {
             body * { visibility: hidden; }
             #printable-receipt, #printable-receipt *,
+            #printable-thermal, #printable-thermal *,
             #printable-mou, #printable-mou * { visibility: visible; }
             #printable-receipt, #printable-mou {
                 position: fixed;
@@ -53,6 +54,22 @@
                 border: none !important;
                 background: #ffffff !important;
                 color: #000000 !important;
+            }
+            #printable-thermal {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 58mm;
+                max-width: 58mm;
+                margin: 0;
+                padding: 4mm 3mm;
+                box-shadow: none !important;
+                border: none !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                font-family: 'Courier New', Courier, monospace !important;
+                font-size: 11px !important;
+                line-height: 1.35 !important;
             }
             #printable-mou {
                 position: static !important;
@@ -83,6 +100,7 @@
         // 1. INITIAL SEED DATA & LOCALSTORAGE MANAGEMENT
         // ============================================================
         const STORAGE_KEY = 'makarti_hills_db_v1';
+        const FLAT_CICILAN_PER_KAVLING = 1000000;
 
         const formatRupiah = (angka) => {
             return new Intl.NumberFormat('id-ID', {
@@ -105,54 +123,64 @@
             return d.toISOString().split('T')[0];
         };
 
+        const getDaysOverdue = (jatuhTempoStr) => {
+            if (!jatuhTempoStr) return 0;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const due = new Date(jatuhTempoStr);
+            due.setHours(0, 0, 0, 0);
+            const diffDays = Math.floor((today - due) / (1000 * 60 * 60 * 24));
+            return diffDays > 0 ? diffDays : 0;
+        };
+
+        const sendWaReminder = (waNumber, buyerName, plotCode, bulanKe, nominal, daysLate) => {
+            const cleanWa = String(waNumber || '').replace(/[^0-9]/g, '').replace(/^0/, '62');
+            const msg = `Halo ${buyerName}, mengingatkan kembali angsuran Kavling Makarti Hills Blok ${plotCode} untuk Bulan ke-${bulanKe} sebesar ${formatRupiah(nominal)} saat ini telah melewati jatuh tempo (${daysLate} hari). Mohon segera melakukan pembayaran dan mengunggah bukti transfer melalui Portal Nasabah Makarti Hills. Terima kasih.`;
+            if (cleanWa) {
+                window.open(`https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`, '_blank');
+            }
+            copyToClipboard(msg, 'Pesan Pengingat WA');
+        };
+
         function generateSeedData() {
-            const budiAkadDate = '2026-09-10';
-            const budiTenor = 40;
-            const budiHarga = 35000000;
-            const budiDP = 3000000;
-            const budiCicilan = Math.round((budiHarga - budiDP) / budiTenor); // Rp 800.000/bln
+            const today = new Date().toISOString().split('T')[0];
+            const installments = [];
+            const startAkadBudi = addMonths(today, -3);
 
-            const budiInstallments = [];
-            for (let i = 1; i <= budiTenor; i++) {
-                let status = 'Belum Bayar';
-                let paidDate = null;
-                let method = null;
-                let note = null;
-
-                if (i === 1) {
-                    status = 'Lunas';
-                    paidDate = '2026-10-08';
-                    method = 'Transfer BRI';
-                    note = 'bukti_budi_bln1.jpg';
-                }
-
-                budiInstallments.push({
+            // Generate 40 monthly installments for Budi Santoso (Blok A-01)
+            for (let i = 1; i <= 40; i++) {
+                const status = i <= 2 ? 'Lunas' : (i === 3 ? 'Menunggu Verifikasi' : 'Belum Bayar');
+                const due = addMonths(startAkadBudi, i);
+                installments.push({
                     id: `CIC-A01-${i}`,
                     plotId: 'PLT-A01',
                     bulanKe: i,
-                    jatuhTempo: addMonths(budiAkadDate, i),
-                    nominal: budiCicilan,
+                    jatuhTempo: due,
+                    nominal: 800000,
                     status,
-                    paidDate,
-                    method,
-                    note
+                    paidDate: i <= 3 ? due : null,
+                    method: i <= 3 ? 'Transfer BRI' : null,
+                    note: i <= 2 ? `Bukti angsuran ke-${i} terverifikasi` : (i === 3 ? 'transfer_bri_bln3.jpg' : null),
+                    proofImage: null
                 });
             }
 
             return {
                 admin: {
-                    email: 'admin@makartihills.id',
-                    password: 'admin123',
-                    name: 'Admin Makarti Hills'
+                    name: 'Admin Makarti Hills',
+                    email: 'admin@makartihills.com',
+                    password: 'admin'
                 },
                 developer: {
                     nama: 'A. Muhammad Syaifullah., SE. MM',
                     jabatan: 'Pengembang / Penjual Kavling Makarti Hills',
-                    alamat: 'Jalan Poros Pintu Satu Makarti Labota, Desa Makarti Jaya / Labota, Kec. Bahodopi, Kab. Morowali, Sulawesi Tengah',
-                    lokasiProyek: 'Kavling Makarti Hills, Desa Makarti Jaya, Kecamatan Bahodopi, Kabupaten Morowali, Sulawesi Tengah',
+                    wa: '081234567890',
                     nik: '7206010101850001',
-                    wa: '081145678900',
+                    alamat: 'Jl. Poros Pintu Satu Makarti Labota, Kec. Bahodopi, Kab. Morowali',
+                    lokasiProyek: 'Desa Makarti Jaya, Kec. Bahodopi, Kab. Morowali, Sulawesi Tengah',
                     bookingFee: 250000,
+                    biayaPpjb: 1500000,
+                    biayaPecahSertifikat: 5000000,
                     biayaLegalitas: 15000000,
                     potonganPembatalanPct: 20
                 },
@@ -161,102 +189,156 @@
                         id: 'PLT-A01',
                         code: 'A-01',
                         block: 'A',
-                        size: '5x10m (50 m²)',
-                        price: budiHarga,
+                        size: '5 x 10 m (50 m²)',
+                        price: 35000000,
+                        priceCash: 30000000,
                         status: 'Akad Aktif',
                         buyer: {
                             name: 'Budi Santoso',
                             email: 'budi@email.com',
-                            wa: '081234567890',
-                            nik: '7206021504900002',
-                            alamat: 'Desa Bahodopi, Kec. Bahodopi, Kab. Morowali, Sulawesi Tengah',
+                            wa: '081298765432',
+                            nik: '7206011204900002',
+                            alamat: 'Desa Bahodopi, Morowali',
                             password: 'budi123',
                             loginEnabled: true
                         },
                         akad: {
-                            noAkad: '001/MOU-AKAD/MH/IX/2026',
-                            tanggalAkad: budiAkadDate,
+                            noAkad: '001/MOU-AKAD/MH/XII/2026',
+                            tanggalAkad: startAkadBudi,
+                            groupId: 'GRP-SEED-001',
+                            skema: 'Cicilan',
                             paket: 'Paket A (40 Bulan)',
                             bookingFee: 250000,
-                            dp: budiDP,
-                            tenor: budiTenor,
-                            cicilanPerBulan: budiCicilan,
-                            tglJatuhTempo: 10,
+                            biayaPpjb: 1500000,
+                            biayaPecahSertifikat: 5000000,
                             biayaLegalitas: 15000000,
-                            potonganPembatalanPct: 20
+                            potonganPembatalanPct: 20,
+                            dp: 3000000,
+                            tenor: 40,
+                            cicilanPerBulan: 800000,
+                            tglJatuhTempo: 10
                         }
-                    },
-                    {
-                        id: 'PLT-A02',
-                        code: 'A-02',
-                        block: 'A',
-                        size: '5x10m (50 m²)',
-                        price: 35000000,
-                        status: 'Available',
-                        buyer: null,
-                        akad: null
                     },
                     {
                         id: 'PLT-B01',
                         code: 'B-01',
                         block: 'B',
-                        size: '5x10m (50 m²)',
+                        size: '5 x 10 m (50 m²)',
                         price: 35000000,
+                        priceCash: 30000000,
                         status: 'Booking',
                         buyer: {
                             name: 'Siti Rahma',
                             email: 'siti@email.com',
-                            wa: '085298765432',
-                            nik: '7206035208920003',
-                            alamat: 'Desa Fatufia, Kec. Bahodopi, Kab. Morowali, Sulawesi Tengah',
+                            wa: '081345678901',
+                            nik: '7206015508920003',
+                            alamat: 'Desa Makarti Jaya, Bahodopi',
                             password: 'siti123',
                             loginEnabled: false
                         },
                         akad: {
                             noAkad: '',
                             tanggalAkad: '',
+                            groupId: 'GRP-SEED-002',
+                            skema: 'Cicilan',
                             paket: 'Paket A (40 Bulan)',
                             bookingFee: 250000,
+                            biayaPpjb: 1500000,
+                            biayaPecahSertifikat: 5000000,
+                            biayaLegalitas: 15000000,
+                            potonganPembatalanPct: 20,
                             dp: 3000000,
                             tenor: 40,
                             cicilanPerBulan: 800000,
-                            tglJatuhTempo: 10,
-                            biayaLegalitas: 15000000,
-                            potonganPembatalanPct: 20
+                            tglJatuhTempo: 10
                         }
+                    },
+                    {
+                        id: 'PLT-A02',
+                        code: 'A-02',
+                        block: 'A',
+                        size: '5 x 10 m (50 m²)',
+                        price: 35000000,
+                        priceCash: 30000000,
+                        status: 'Available',
+                        buyer: null,
+                        akad: null
+                    },
+                    {
+                        id: 'PLT-A03',
+                        code: 'A-03',
+                        block: 'A',
+                        size: '5 x 10 m (50 m²)',
+                        price: 35000000,
+                        priceCash: 30000000,
+                        status: 'Available',
+                        buyer: null,
+                        akad: null
                     },
                     {
                         id: 'PLT-B02',
                         code: 'B-02',
                         block: 'B',
-                        size: '5x10m (50 m²)',
-                        price: 35000000,
-                        status: 'Available',
-                        buyer: null,
-                        akad: null
-                    },
-                    {
-                        id: 'PLT-C01',
-                        code: 'C-01',
-                        block: 'C',
-                        size: '5x10m (50 m²)',
-                        price: 35000000,
-                        status: 'Available',
-                        buyer: null,
-                        akad: null
-                    },
-                    {
-                        id: 'PLT-G01',
-                        code: 'G-01',
-                        block: 'G',
-                        size: '5x10m (50 m²)',
-                        price: 35000000,
+                        size: '5 x 10 m (50 m²)',
+                        price: 38000000,
+                        priceCash: 32500000,
                         status: 'Available',
                         buyer: null,
                         akad: null
                     }
                 ],
-                installments: budiInstallments
+                installments,
+                cashbook: [
+                    {
+                        id: 'KAS-100001',
+                        tanggal: startAkadBudi,
+                        tipe: 'Masuk',
+                        kategori: 'Uang Muka / DP',
+                        deskripsi: 'Pembayaran DP Blok A-01 (Budi Santoso)',
+                        nominal: 3000000,
+                        metode: 'Transfer BRI',
+                        sumber: 'Otomatis',
+                        sumberDana: 'Kas Proyek',
+                        proofImage: null
+                    },
+                    {
+                        id: 'KAS-100002',
+                        tanggal: addMonths(startAkadBudi, 1),
+                        tipe: 'Masuk',
+                        kategori: 'Cicilan Kavling',
+                        deskripsi: 'Angsuran Bulan ke-1 Blok A-01 (Budi Santoso)',
+                        nominal: 800000,
+                        metode: 'Transfer BRI',
+                        sumber: 'Otomatis',
+                        sumberDana: 'Kas Proyek',
+                        proofImage: null
+                    },
+                    {
+                        id: 'KAS-100003',
+                        tanggal: addMonths(startAkadBudi, 2),
+                        tipe: 'Masuk',
+                        kategori: 'Cicilan Kavling',
+                        deskripsi: 'Angsuran Bulan ke-2 Blok A-01 (Budi Santoso)',
+                        nominal: 800000,
+                        metode: 'Transfer BRI',
+                        sumber: 'Otomatis',
+                        sumberDana: 'Kas Proyek',
+                        proofImage: null
+                    },
+                    {
+                        id: 'KAS-100004',
+                        tanggal: addMonths(startAkadBudi, 2),
+                        tipe: 'Keluar',
+                        kategori: 'Pematangan Lahan',
+                        deskripsi: 'Sewa alat berat perataan Blok A & B',
+                        nominal: 1500000,
+                        metode: 'Tunai',
+                        pengambil: 'Hendra (Mandor)',
+                        sumber: 'Manual',
+                        sumberDana: 'Kas Proyek',
+                        proofImage: null
+                    }
+                ]
             };
         }
 
@@ -268,7 +350,11 @@
                 return seed;
             }
             try {
-                return JSON.parse(raw);
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed.cashbook)) {
+                    parsed.cashbook = [];
+                }
+                return parsed;
             } catch (e) {
                 const seed = generateSeedData();
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
@@ -282,9 +368,11 @@
 
         let db = loadDB();
         let currentSession = null; // { role: 'admin' | 'nasabah', email, plotId? }
-        let adminActiveTab = 'kavling'; // 'kavling' | 'verifikasi' | 'laporan'
+        let adminActiveTab = 'kavling'; // 'kavling' | 'verifikasi' | 'keuangan' | 'laporan'
         let searchFilter = '';
         let statusFilter = 'ALL';
+        let cashbookFilter = 'ALL'; // 'ALL' | 'Masuk' | 'Keluar'
+        let cashbookSearch = '';
         let nasabahInstallmentFilter = 'ALL'; // 'ALL' | 'Belum Bayar' | 'Menunggu Verifikasi' | 'Lunas'
         let showAllInstallments = false;
 
@@ -433,175 +521,576 @@
         // ============================================================
         // 4. ADMIN ACTIONS
         // ============================================================
-        function openAddBookingModal() {
-            const availablePlots = db.plots.filter(p => p.status === 'Available');
-            const optionsHtml = availablePlots.length > 0
-                ? availablePlots.map(p => `<option value="${p.id}" data-price="${p.price}">Blok ${p.code} — ${p.size} (${formatRupiah(p.price)})</option>`).join('')
-                : `<option value="">-- Tidak ada kavling tersedia --</option>`;
-
+        function openAddPlotModal() {
             openModal(`
                 <div class="p-6">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
                         <div>
-                            <h3 class="text-lg font-bold text-slate-900">Tambah Booking Kavling</h3>
-                            <p class="text-xs text-slate-500">Status awal adalah Booking (login nasabah terkunci sampai Akad)</p>
+                            <h3 class="text-lg font-bold text-slate-900">Tambah Kavling / Blok Baru</h3>
+                            <p class="text-xs text-slate-500">Tambahkan unit kavling baru beserta ukuran dan harga jualnya</p>
                         </div>
                         <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
                     </div>
-                    <form id="add-booking-form" onsubmit="submitAddBooking(event)" class="space-y-4">
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Pilih Kavling Tersedia</label>
-                            <select id="bk-plot" required onchange="recalcBookingInstallment()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
-                                ${optionsHtml}
-                            </select>
+                    <form onsubmit="submitAddPlot(event)" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Blok</label>
+                                <input id="np-block" type="text" required maxlength="5" placeholder="Contoh: A, B, D" class="w-full uppercase rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Kavling</label>
+                                <input id="np-number" type="text" required maxlength="10" placeholder="Contoh: 03, 04, 12" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap Nasabah</label>
-                                <input id="bk-name" type="text" required placeholder="Contoh: Hendra Wijaya" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Cicil (Rp)</label>
+                                <input id="np-price" type="number" required min="1000000" step="500000" value="35000000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp</label>
-                                <input id="bk-wa" type="text" required placeholder="0812xxxxxxxx" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Cash Keras (Rp)</label>
+                                <input id="np-price-cash" type="number" required min="1000000" step="500000" value="30000000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Nasabah (Untuk Login Nanti)</label>
-                            <input id="bk-email" type="email" required placeholder="nama@email.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Paket / Tenor</label>
-                                <select id="bk-tenor" onchange="recalcBookingInstallment()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
-                                    <option value="40">Paket A (40 Bln)</option>
-                                    <option value="30">Paket B (30 Bln)</option>
-                                    <option value="20">Paket C (20 Bln)</option>
-                                    <option value="12">Cash Bertahap (12 Bln)</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Uang Muka / DP (Rp)</label>
-                                <input id="bk-dp" type="number" min="0" step="500000" value="3000000" oninput="recalcBookingInstallment()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Estimasi Cicilan/Bln</label>
-                                <input id="bk-est" type="text" readonly class="w-full rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 font-bold px-3 py-2 text-sm">
-                            </div>
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600">
+                            <i class="fa-solid fa-circle-info text-emerald-700 mr-1.5"></i>
+                            Kavling baru akan otomatis berstatus <strong>Available</strong> dan siap dipesan/dijual kepada nasabah.
                         </div>
                         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                             <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Batal</button>
-                            <button type="submit" ${availablePlots.length === 0 ? 'disabled' : ''} class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50 rounded-xl transition shadow-sm">
-                                Simpan Booking
+                            <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-plus mr-1.5"></i> Tambah Kavling
                             </button>
                         </div>
                     </form>
                 </div>
             `);
+        }
+
+        function submitAddPlot(e) {
+            e.preventDefault();
+            const block = document.getElementById('np-block').value.trim().toUpperCase();
+            const rawNum = document.getElementById('np-number').value.trim();
+            const number = /^\d+$/.test(rawNum) ? rawNum.padStart(2, '0') : rawNum.toUpperCase();
+            const code = `${block}-${number}`;
+            const size = document.getElementById('np-size').value.trim();
+            const price = Number(document.getElementById('np-price').value || 0);
+            const priceCash = Number(document.getElementById('np-price-cash')?.value || price);
+
+            if (db.plots.some(p => p.code.toLowerCase() === code.toLowerCase())) {
+                showToast(`Kavling Blok ${code} sudah ada di sistem!`, 'warning');
+                return;
+            }
+
+            db.plots.push({
+                id: `PLT-${code.replace(/[^A-Z0-9]/gi, '')}-${Date.now().toString().slice(-3)}`,
+                code,
+                block,
+                size,
+                price,
+                priceCash,
+                status: 'Available',
+                buyer: null,
+                akad: null
+            });
+
+            saveDB();
+            closeModal();
+            showToast(`Kavling Blok ${code} (${formatRupiah(price)}) berhasil ditambahkan!`, 'success');
+            render();
+        }
+
+        function openEditPlotPriceModal(plotId) {
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot || plot.status !== 'Available') {
+                showToast('Harga hanya dapat diubah untuk kavling yang masih Available.', 'warning');
+                return;
+            }
+            const curCash = plot.priceCash || Math.max(0, plot.price - 5000000);
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Ubah Harga — Blok ${plot.code}</h3>
+                            <p class="text-xs text-slate-500">Perubahan hanya berlaku untuk pembeli baru (akad lama tetap terkunci).</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    <form onsubmit="submitEditPlotPrice(event, '${plot.id}')" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Cicil Baru (Rp)</label>
+                                <input id="ep-price" type="number" required min="1000000" step="500000" value="${plot.price}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Harga Cash Keras Baru (Rp)</label>
+                                <input id="ep-price-cash" type="number" required min="1000000" step="500000" value="${curCash}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Batal</button>
+                            <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-floppy-disk mr-1.5"></i> Simpan Harga Baru
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `);
+        }
+
+        function submitEditPlotPrice(e, plotId) {
+            e.preventDefault();
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot) return;
+            plot.price = Number(document.getElementById('ep-price').value || plot.price);
+            plot.priceCash = Number(document.getElementById('ep-price-cash').value || plot.price);
+            saveDB();
+            closeModal();
+            showToast(`Harga Blok ${plot.code} berhasil diperbarui!`, 'success');
+            render();
+        }
+
+        function openAddBookingModal(preselectedPlotId = '') {
+            const availablePlots = db.plots.filter(p => p.status === 'Available');
+            const dev = db.developer || {};
+            const defaultBooking = dev.bookingFee || 250000;
+            const defaultPpjb = dev.biayaPpjb || 1500000;
+            const defaultPecah = dev.biayaPecahSertifikat || 5000000;
+            const defaultSertifikat = dev.biayaLegalitas || 15000000;
+
+            const plotRowsHtml = availablePlots.length > 0
+                ? availablePlots.map(p => {
+                    const checked = p.id === preselectedPlotId ? 'checked' : '';
+                    const cashPrice = p.priceCash || Math.max(0, p.price - 5000000);
+                    return `
+                        <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                            <label class="flex items-center justify-between gap-2 cursor-pointer">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" class="bk-multi-check w-4 h-4 accent-emerald-800 rounded" data-plot-id="${p.id}" data-price-cicil="${p.price}" data-price-cash="${cashPrice}" ${checked} onchange="recalcBookingInstallment()">
+                                    <div>
+                                        <span class="font-bold text-slate-900 text-sm">Blok ${p.code}</span>
+                                        <span class="text-xs text-slate-500 ml-1">${p.size}</span>
+                                    </div>
+                                </div>
+                                <div class="text-right text-[11px] leading-tight">
+                                    <div class="text-emerald-800 font-semibold">Cicil: ${formatRupiah(p.price)}</div>
+                                    <div class="text-amber-700 font-semibold">Cash: ${formatRupiah(cashPrice)}</div>
+                                </div>
+                            </label>
+                            <div class="grid grid-cols-2 gap-2 pl-6">
+                                <select id="bk-mode-${p.id}" onchange="recalcBookingInstallment()" class="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs font-medium">
+                                    <option value="cicil">Skema: Cicilan (40 Bln)</option>
+                                    <option value="cash">Skema: Cash Keras</option>
+                                </select>
+                                <input id="bk-dp-${p.id}" type="number" min="0" step="500000" value="3000000" oninput="recalcBookingInstallment()" placeholder="DP (Rp)" class="rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs">
+                            </div>
+                        </div>
+                    `;
+                }).join('')
+                : `<div class="text-xs text-slate-500 italic py-2 text-center">Tidak ada kavling tersedia saat ini.</div>`;
+
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Penjualan / Booking Kavling (Multi-Kavling)</h3>
+                            <p class="text-xs text-slate-500">Pilih 1 atau lebih kavling. Booking fee per kavling, biaya sertifikat/pecah cukup 1 bidang.</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    <form id="add-booking-form" onsubmit="submitAddBooking(event)" class="space-y-4">
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5 max-h-60 overflow-y-auto">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">1. Pilih Unit Kavling & Skema (Bisa Lebih dari 1)</div>
+                            ${plotRowsHtml}
+                        </div>
+
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500">2. Data Nasabah / Pembeli</div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                                    <input id="bk-name" type="text" required placeholder="Contoh: Hendra Wijaya" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp</label>
+                                    <input id="bk-wa" type="text" required placeholder="0812xxxxxxxx" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Email (Akun Login 1 Pintu)</label>
+                                    <input id="bk-email" type="email" required placeholder="nama@email.com" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">NIK / No. KTP (Opsional)</label>
+                                    <input id="bk-nik" type="text" placeholder="16 digit NIK" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Alamat KTP (Opsional)</label>
+                                <input id="bk-alamat" type="text" placeholder="Alamat lengkap sesuai KTP" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+
+                        <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                            <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">3. Biaya Add-on & Ringkasan (Snapshot Saat Akad)</div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-slate-600">Booking Fee (${formatRupiah(defaultBooking)} × <span id="bk-sum-qty">0</span> kavling)</span>
+                                <span id="bk-sum-booking" class="font-bold text-amber-700">Rp 0</span>
+                            </div>
+
+                            <!-- Editable Add-ons (Pre-filled from Developer Default) -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                                <div class="bg-white border border-emerald-200/80 rounded-xl p-2 space-y-1">
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                                        <input id="bk-use-ppjb" type="checkbox" checked onchange="recalcBookingInstallment()" class="accent-emerald-800 rounded">
+                                        <span>Biaya PPJB</span>
+                                    </label>
+                                    <input id="bk-ppjb-val" type="number" min="0" step="50000" value="${defaultPpjb}" oninput="recalcBookingInstallment()" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                                <div class="bg-white border border-emerald-200/80 rounded-xl p-2 space-y-1">
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                                        <input id="bk-use-pecah" type="checkbox" checked onchange="recalcBookingInstallment()" class="accent-emerald-800 rounded">
+                                        <span>Pecah Sertifikat</span>
+                                    </label>
+                                    <input id="bk-pecah-val" type="number" min="0" step="100000" value="${defaultPecah}" oninput="recalcBookingInstallment()" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                                <div class="bg-white border border-emerald-200/80 rounded-xl p-2 space-y-1">
+                                    <label class="flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                                        <input id="bk-use-sertifikat" type="checkbox" checked onchange="recalcBookingInstallment()" class="accent-emerald-800 rounded">
+                                        <span>Sertifikat / BN</span>
+                                    </label>
+                                    <input id="bk-sertifikat-val" type="number" min="0" step="500000" value="${defaultSertifikat}" oninput="recalcBookingInstallment()" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                </div>
+                            </div>
+                            <div class="flex justify-between text-[11px] text-slate-600 pt-0.5">
+                                <span>Total Add-on Legalitas (1 bidang gabungan)</span>
+                                <span id="bk-sum-addon" class="font-bold text-slate-800">${formatRupiah(defaultPpjb + defaultPecah + defaultSertifikat)}</span>
+                            </div>
+                            <label class="flex items-center gap-2 cursor-pointer text-[11px] text-emerald-900 bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                                <input id="bk-addon-in-cicilan" type="checkbox" checked onchange="recalcBookingInstallment()" class="accent-emerald-800 rounded">
+                                <span>Gabungkan tambahan biaya pilihan (Add-on) ke dalam <strong>Total yang Dicicil</strong></span>
+                            </label>
+
+                            <div class="border-t border-emerald-200 pt-2 space-y-1">
+                                <div class="flex justify-between text-slate-600">
+                                    <span>Total Harga Kavling Terpilih</span>
+                                    <span id="bk-sum-price" class="font-semibold text-slate-800">Rp 0</span>
+                                </div>
+                                <div class="flex justify-between text-amber-800">
+                                    <span>Total DP Kavling (Terpisah)</span>
+                                    <span id="bk-sum-dp" class="font-bold">- Rp 0</span>
+                                </div>
+                                <div class="flex justify-between text-slate-700">
+                                    <span>Sisa Pokok Kavling (Harga − DP)</span>
+                                    <span id="bk-sum-pokok" class="font-semibold">Rp 0</span>
+                                </div>
+                                <div class="flex justify-between border-t border-emerald-200/80 pt-1.5">
+                                    <span class="font-bold text-emerald-900">Total yang Dicicil (Pokok + Add-on)</span>
+                                    <span id="bk-sum-total-cicil" class="font-extrabold text-emerald-900">Rp 0</span>
+                                </div>
+                            </div>
+                            <div class="text-[11px] text-emerald-700" id="bk-sum-est">Pilih minimal 1 kavling untuk melihat estimasi cicilan.</div>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Batal</button>
+                            <button type="submit" ${availablePlots.length === 0 ? 'disabled' : ''} class="px-5 py-2.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-floppy-disk mr-1.5"></i> Simpan Penjualan / Booking
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `, 'max-w-2xl');
             recalcBookingInstallment();
         }
 
+        let currentUploadedCashbookProof = null;
+
+        function handleCashbookProofSelect(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showToast('Mohon pilih file gambar (JPG/PNG) untuk bukti transaksi.', 'warning');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                currentUploadedCashbookProof = e.target.result;
+                const previewImg = document.getElementById('kas-proof-preview-img');
+                const fileNameEl = document.getElementById('kas-proof-file-name');
+                const previewContainer = document.getElementById('kas-proof-preview-container');
+                if (previewImg) previewImg.src = e.target.result;
+                if (fileNameEl) fileNameEl.textContent = `${file.name} (${Math.round(file.size / 1024)} KB)`;
+                if (previewContainer) previewContainer.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearCashbookProofPreview() {
+            currentUploadedCashbookProof = null;
+            const cam = document.getElementById('kas-camera-input');
+            const gal = document.getElementById('kas-gallery-input');
+            if (cam) cam.value = '';
+            if (gal) gal.value = '';
+            const previewContainer = document.getElementById('kas-proof-preview-container');
+            if (previewContainer) previewContainer.classList.add('hidden');
+        }
+
+        function openCashbookProofModal(id) {
+            const k = (db.cashbook || []).find(item => item.id === id);
+            if (!k || !k.proofImage) {
+                showToast('Tidak ada foto bukti transaksi yang dilampirkan.', 'info');
+                return;
+            }
+            openModal(`
+                <div class="p-5">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Bukti Transaksi — ${k.kategori}</h3>
+                            <p class="text-xs text-slate-500">${formatDate(k.tanggal)} • ${k.tipe} • ${k.metode}</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    <div class="bg-slate-100 rounded-xl p-2 flex items-center justify-center max-h-[60vh] overflow-hidden border border-slate-200">
+                        <img src="${k.proofImage}" alt="Bukti Transaksi" class="max-h-[56vh] w-auto rounded-lg object-contain">
+                    </div>
+                    <div class="mt-3 text-xs text-slate-500 flex items-center justify-between gap-2">
+                        <span class="truncate">${k.deskripsi}</span>
+                        <span class="font-bold shrink-0 ${k.tipe === 'Masuk' ? 'text-emerald-800' : 'text-rose-700'}">${k.tipe === 'Masuk' ? '+' : '-'} ${formatRupiah(k.nominal)}</span>
+                    </div>
+                    <div class="flex justify-end mt-4 pt-3 border-t border-slate-100">
+                        <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Tutup</button>
+                    </div>
+                </div>
+            `, 'max-w-lg');
+        }
+
+        function submitAddCashbook(e) {
+            e.preventDefault();
+            if (!Array.isArray(db.cashbook)) db.cashbook = [];
+            const tipe = document.getElementById('kas-tipe').value;
+            const tanggal = document.getElementById('kas-tanggal').value;
+            const kategori = document.getElementById('kas-kategori').value;
+            const metode = document.getElementById('kas-metode').value;
+            const nominal = Number(document.getElementById('kas-nominal').value);
+            const deskripsi = document.getElementById('kas-deskripsi').value.trim();
+            const pengambilEl = document.getElementById('kas-pengambil');
+            const pengambil = (tipe === 'Keluar' && pengambilEl) ? pengambilEl.value.trim() : '';
+            const sumberDanaEl = document.getElementById('kas-sumber-dana');
+            const sumberDana = (tipe === 'Keluar' && sumberDanaEl) ? sumberDanaEl.value : 'Kas Proyek';
+
+            db.cashbook.push({
+                id: `KAS-${Date.now().toString().slice(-6)}`,
+                tanggal,
+                tipe,
+                kategori,
+                deskripsi,
+                nominal,
+                metode,
+                pengambil,
+                sumberDana,
+                sumber: 'Manual',
+                proofImage: currentUploadedCashbookProof || null
+            });
+            currentUploadedCashbookProof = null;
+            saveDB();
+            closeModal();
+            showToast(`Transaksi ${tipe === 'Masuk' ? 'Pemasukan' : 'Pengeluaran'} (${sumberDana}) berhasil dicatat di Buku Kas!`, 'success');
+            render();
+        }
+
+        function deleteCashbookEntry(id) {
+            db.cashbook = (db.cashbook || []).filter(item => item.id !== id);
+            saveDB();
+            showToast('Catatan transaksi Buku Kas telah dihapus.', 'info');
+            render();
+        }
+
         function recalcBookingInstallment() {
-            const plotSel = document.getElementById('bk-plot');
-            if (!plotSel || !plotSel.value) return;
-            const selectedOpt = plotSel.options[plotSel.selectedIndex];
-            const price = Number(selectedOpt.dataset.price || 35000000);
-            const tenor = Number(document.getElementById('bk-tenor').value || 40);
-            const dp = Number(document.getElementById('bk-dp').value || 0);
-            const monthly = Math.max(0, Math.round((price - dp) / tenor));
-            document.getElementById('bk-est').value = formatRupiah(monthly);
+            const checks = Array.from(document.querySelectorAll('.bk-multi-check:checked'));
+            const dev = db.developer || {};
+            const bookingPerUnit = dev.bookingFee || 250000;
+            let totalPrice = 0;
+            let totalDp = 0;
+            let totalCicilanBln = 0;
+            let cicilCount = 0;
+            let sisaPokokCicil = 0;
+
+            checks.forEach(ch => {
+                const pid = ch.dataset.plotId;
+                const mode = document.getElementById(`bk-mode-${pid}`)?.value || 'cicil';
+                const pCicil = Number(ch.dataset.priceCicil || 0);
+                const pCash = Number(ch.dataset.priceCash || pCicil);
+                const dpEl = document.getElementById(`bk-dp-${pid}`);
+                if (mode === 'cash') {
+                    totalPrice += pCash;
+                    if (dpEl) { dpEl.disabled = true; dpEl.classList.add('opacity-50'); }
+                } else {
+                    const dpVal = Math.max(0, Number(dpEl?.value || 0));
+                    totalPrice += pCicil;
+                    totalDp += Math.min(dpVal, pCicil);
+                    sisaPokokCicil += Math.max(0, pCicil - dpVal);
+                    if (dpEl) { dpEl.disabled = false; dpEl.classList.remove('opacity-50'); }
+                    cicilCount += 1;
+                    totalCicilanBln += FLAT_CICILAN_PER_KAVLING;
+                }
+            });
+
+            const qtyEl = document.getElementById('bk-sum-qty');
+            const bookEl = document.getElementById('bk-sum-booking');
+            const priceEl = document.getElementById('bk-sum-price');
+            const dpSumEl = document.getElementById('bk-sum-dp');
+            const pokokEl = document.getElementById('bk-sum-pokok');
+            const totalCicilEl = document.getElementById('bk-sum-total-cicil');
+            const estEl = document.getElementById('bk-sum-est');
+            const addonEl = document.getElementById('bk-sum-addon');
+
+            const usePpjb = document.getElementById('bk-use-ppjb')?.checked;
+            const usePecah = document.getElementById('bk-use-pecah')?.checked;
+            const useSertifikat = document.getElementById('bk-use-sertifikat')?.checked;
+            const ppjbInput = document.getElementById('bk-ppjb-val');
+            const pecahInput = document.getElementById('bk-pecah-val');
+            const sertifikatInput = document.getElementById('bk-sertifikat-val');
+            if (ppjbInput) ppjbInput.disabled = !usePpjb;
+            if (pecahInput) pecahInput.disabled = !usePecah;
+            if (sertifikatInput) sertifikatInput.disabled = !useSertifikat;
+            const totalAddon = (usePpjb ? Number(ppjbInput?.value || 0) : 0)
+                + (usePecah ? Number(pecahInput?.value || 0) : 0)
+                + (useSertifikat ? Number(sertifikatInput?.value || 0) : 0);
+
+            const includeAddonInCicilan = document.getElementById('bk-addon-in-cicilan')?.checked;
+            const totalYangDicicil = cicilCount > 0 ? (sisaPokokCicil + (includeAddonInCicilan ? totalAddon : 0)) : 0;
+            const estTenor = (cicilCount > 0 && totalCicilanBln > 0) ? Math.ceil(totalYangDicicil / totalCicilanBln) : 0;
+
+            if (qtyEl) qtyEl.textContent = checks.length;
+            if (bookEl) bookEl.textContent = formatRupiah(checks.length * bookingPerUnit);
+            if (addonEl) addonEl.textContent = formatRupiah(totalAddon);
+            if (priceEl) priceEl.textContent = formatRupiah(totalPrice);
+            if (dpSumEl) dpSumEl.textContent = `- ${formatRupiah(totalDp)}`;
+            if (pokokEl) pokokEl.textContent = formatRupiah(sisaPokokCicil);
+            if (totalCicilEl) totalCicilEl.textContent = formatRupiah(totalYangDicicil);
+            if (estEl) {
+                estEl.textContent = checks.length === 0
+                    ? 'Pilih minimal 1 kavling untuk melihat estimasi cicilan.'
+                    : cicilCount === 0
+                        ? 'Semua kavling terpilih menggunakan skema Cash Keras.'
+                        : `Angsuran bulanan flat (${cicilCount} kavling × ${formatRupiah(FLAT_CICILAN_PER_KAVLING)}): ${formatRupiah(totalCicilanBln)}/bln • Estimasi tenor ± ${estTenor} bulan.`;
+            }
         }
 
         function submitAddBooking(e) {
             e.preventDefault();
-            const plotId = document.getElementById('bk-plot').value;
+            const checks = Array.from(document.querySelectorAll('.bk-multi-check:checked'));
+            if (checks.length === 0) {
+                showToast('Pilih minimal 1 kavling terlebih dahulu.', 'warning');
+                return;
+            }
             const name = document.getElementById('bk-name').value.trim();
             const wa = document.getElementById('bk-wa').value.trim();
             const email = document.getElementById('bk-email').value.trim().toLowerCase();
-            const tenor = Number(document.getElementById('bk-tenor').value);
-            const dp = Number(document.getElementById('bk-dp').value);
+            const nik = (document.getElementById('bk-nik')?.value || '').trim();
+            const alamat = (document.getElementById('bk-alamat')?.value || '').trim();
+            const dev = db.developer || {};
+            const groupId = `GRP-${Date.now().toString().slice(-6)}`;
+            const customPpjb = document.getElementById('bk-use-ppjb')?.checked ? Number(document.getElementById('bk-ppjb-val')?.value || 0) : 0;
+            const customPecah = document.getElementById('bk-use-pecah')?.checked ? Number(document.getElementById('bk-pecah-val')?.value || 0) : 0;
+            const customSertifikat = document.getElementById('bk-use-sertifikat')?.checked ? Number(document.getElementById('bk-sertifikat-val')?.value || 0) : 0;
+            const includeAddonInCicilan = document.getElementById('bk-addon-in-cicilan')?.checked;
+            const totalAddon = customPpjb + customPecah + customSertifikat;
 
-            const plot = db.plots.find(p => p.id === plotId);
-            if (!plot) return;
+            checks.forEach((ch, idx) => {
+                const plot = db.plots.find(p => p.id === ch.dataset.plotId);
+                if (!plot) return;
+                const mode = document.getElementById(`bk-mode-${plot.id}`)?.value || 'cicil';
+                const isCash = mode === 'cash';
+                const chosenPrice = isCash ? (plot.priceCash || Math.max(0, plot.price - 5000000)) : plot.price;
+                const dp = isCash ? chosenPrice : Math.min(Number(document.getElementById(`bk-dp-${plot.id}`)?.value || 0), chosenPrice);
+                const addonUntukUnitIni = (!isCash && idx === 0 && includeAddonInCicilan) ? totalAddon : 0;
+                const sisaPokok = Math.max(0, chosenPrice - dp);
+                const totalYangDicicil = sisaPokok + addonUntukUnitIni;
+                const cicilanPerBulan = isCash ? 0 : FLAT_CICILAN_PER_KAVLING;
+                const tenor = isCash ? 0 : Math.ceil(totalYangDicicil / FLAT_CICILAN_PER_KAVLING);
 
-            const monthly = Math.max(0, Math.round((plot.price - dp) / tenor));
-            const paketLabel = tenor === 40 ? 'Paket A (40 Bulan)' : tenor === 30 ? 'Paket B (30 Bulan)' : tenor === 20 ? 'Paket C (20 Bulan)' : `Cash Bertahap (${tenor} Bulan)`;
-
-            plot.status = 'Booking';
-            plot.buyer = {
-                name,
-                wa,
-                email,
-                password: '',
-                loginEnabled: false
-            };
-            plot.akad = {
-                noAkad: '',
-                tanggalAkad: '',
-                paket: paketLabel,
-                dp,
-                tenor,
-                cicilanPerBulan: monthly
-            };
+                plot.price = chosenPrice;
+                plot.status = 'Booking';
+                plot.buyer = { name, email, wa, nik, alamat, password: '', loginEnabled: false };
+                plot.akad = {
+                    noAkad: '',
+                    tanggalAkad: '',
+                    groupId,
+                    skema: isCash ? 'Cash Keras' : 'Cicilan',
+                    paket: isCash ? 'Cash Keras (Lunas)' : `Flat ${formatRupiah(FLAT_CICILAN_PER_KAVLING)}/bln (${tenor} Bulan)`,
+                    bookingFee: dev.bookingFee || 250000,
+                    biayaPpjb: idx === 0 ? customPpjb : 0,
+                    biayaPecahSertifikat: idx === 0 ? customPecah : 0,
+                    biayaLegalitas: idx === 0 ? customSertifikat : 0,
+                    addonInCicilan: Boolean(includeAddonInCicilan),
+                    potonganPembatalanPct: dev.potonganPembatalanPct || 20,
+                    dp,
+                    tenor,
+                    cicilanPerBulan,
+                    tglJatuhTempo: 10
+                };
+            });
 
             saveDB();
             closeModal();
-            showToast(`Booking kavling Blok ${plot.code} untuk ${name} berhasil disimpan!`, 'success');
+            showToast(`Booking ${checks.length} kavling a.n. ${name} berhasil disimpan!`, 'success');
             render();
         }
 
         function openValidateAkadModal(plotId) {
             const plot = db.plots.find(p => p.id === plotId);
-            if (!plot) return;
+            if (!plot || !plot.buyer) return;
             const today = new Date().toISOString().split('T')[0];
-            const romanMonths = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
-            const monthRom = romanMonths[new Date().getMonth()];
-            const defaultNoAkad = `${String(Math.floor(Math.random() * 900) + 100)}/MOU-AKAD/MH/${monthRom}/${new Date().getFullYear()}`;
-            const tempPass = (plot.buyer && plot.buyer.password) ? plot.buyer.password : `MH${Math.floor(1000 + Math.random() * 9000)}`;
-            const waMessage = `Assalamu'alaikum / Halo ${plot.buyer.name},\n\nSelamat! Proses Akad kavling Makarti Hills *Blok ${plot.code}* telah kami validasi dan akses Portal Nasabah Anda sudah *AKTIF*.\n\nNo. Akad: ${defaultNoAkad}\nEmail Login: ${plot.buyer.email}\nPassword Sementara: ${tempPass}\n\nSilakan login untuk melihat jadwal cicilan (${plot.akad.tenor} bulan @ ${formatRupiah(plot.akad.cicilanPerBulan)}/bln), mengunggah bukti bayar, dan mengunduh dokumen MOU Akad.\n\nTerima kasih,\nAdmin Makarti Hills`;
+            const monthRomawi = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'][new Date().getMonth()];
+            const defaultNoAkad = plot.akad.noAkad || `${String(db.plots.filter(p => p.akad && p.akad.noAkad).length + 1).padStart(3,'0')}/MOU-AKAD/MH/${monthRomawi}/${new Date().getFullYear()}`;
+            const tempPass = plot.buyer.password || `mh${Math.floor(1000 + Math.random() * 9000)}`;
 
             openModal(`
                 <div class="p-6">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
                         <div>
                             <h3 class="text-lg font-bold text-slate-900">Validasi Akad & Aktifkan Login</h3>
-                            <p class="text-xs text-slate-500">Kavling Blok ${plot.code} — ${plot.buyer.name}</p>
+                            <p class="text-xs text-slate-500">Blok ${plot.code} — ${plot.buyer.name}</p>
                         </div>
-                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
-                    </div>
-                    <form onsubmit="submitValidateAkad(event, '${plot.id}')" class="space-y-4">
+                        <div id="kas-pengambil-wrapper" class="hidden space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-amber-800 mb-1">Sumber Dana Penarikan</label>
+                                <select id="kas-sumber-dana" class="w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-600">
+                                    <option value="Kas Proyek">Kas Utama Proyek (DP / Cicilan)</option>
+                                    <option value="Dana Booking">Dana Booking Fee (Terpisah)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-rose-700 mb-1">Nama Pengambil / Penerima Dana</label>
+                                <input id="kas-pengambil" type="text" placeholder="Contoh: Hendra (Mandor Lapangan)" class="w-full rounded-xl border border-rose-300 bg-rose-50/40 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-600">
+                            </div>
+                        </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Surat Akad / MOU</label>
-                                <input id="val-no-akad" type="text" required value="${defaultNoAkad}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Password Login Sementara</label>
+                                <input id="val-pass" type="text" required value="${tempPass}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-700">
                             </div>
                             <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal Tanda Tangan Akad</label>
-                                <input id="val-tgl-akad" type="date" required value="${today}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tgl Jatuh Tempo Tiap Bulan</label>
+                                <input id="val-jt" type="number" min="1" max="28" required value="${plot.akad.tglJatuhTempo || 10}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
                             </div>
                         </div>
-                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
-                            <div><span class="text-slate-500">Email Login:</span> <strong class="text-slate-900">${plot.buyer.email}</strong></div>
-                            <div><span class="text-slate-500">Password Sementara:</span> <strong class="text-emerald-800 font-mono text-sm">${tempPass}</strong></div>
-                            <input type="hidden" id="val-temp-pass" value="${tempPass}">
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800">
+                            <i class="fa-solid fa-circle-info mr-1"></i>
+                            Setelah divalidasi, sistem otomatis membuka akses login untuk <strong>${plot.buyer.email}</strong> dan membuat jadwal <strong>${plot.akad.tenor} bulan</strong> cicilan sebesar <strong>${formatRupiah(plot.akad.cicilanPerBulan)}/bln</strong>.
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-700 mb-1">Pesan Aktivasi WhatsApp (Siap Kirim)</label>
-                            <textarea id="wa-msg-box" rows="5" readonly class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-mono text-slate-700 focus:outline-none">${waMessage}</textarea>
-                        </div>
-                        <div class="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
-                            <button type="submit" class="flex-1 py-2.5 px-4 bg-emerald-800 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm">
-                                <i class="fa-solid fa-file-signature"></i> Validasi Akad & Generate ${plot.akad.tenor} Bln
-                            </button>
-                            <button type="button" onclick="copyToClipboard(document.getElementById('wa-msg-box').value, 'Pesan WhatsApp')" class="py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2">
-                                <i class="fa-brands fa-whatsapp text-lg"></i> Salin WA
-                            </button>
-                            <button type="button" onclick="closeModal()" class="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
-                                Batal
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Batal</button>
+                            <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl shadow-sm">
+                                <i class="fa-solid fa-check-double mr-1.5"></i> Validasi Akad & Aktifkan
                             </button>
                         </div>
                     </form>
                 </div>
-            `, 'max-w-xl');
+            `);
         }
 
         function submitValidateAkad(e, plotId) {
@@ -610,23 +1099,24 @@
             if (!plot || !plot.buyer) return;
 
             const noAkad = document.getElementById('val-no-akad').value.trim();
-            const tanggalAkad = document.getElementById('val-tgl-akad').value;
-            const tempPass = document.getElementById('val-temp-pass').value;
+            const tglAkad = document.getElementById('val-tgl-akad').value;
+            const pass = document.getElementById('val-pass').value.trim();
+            const jt = Number(document.getElementById('val-jt').value || 10);
 
             plot.status = 'Akad Aktif';
+            plot.buyer.password = pass;
             plot.buyer.loginEnabled = true;
-            plot.buyer.password = tempPass;
             plot.akad.noAkad = noAkad;
-            plot.akad.tanggalAkad = tanggalAkad;
+            plot.akad.tanggalAkad = tglAkad;
+            plot.akad.tglJatuhTempo = jt;
 
-            // Remove any existing installments for this plot before regenerating
             db.installments = db.installments.filter(c => c.plotId !== plot.id);
             for (let i = 1; i <= plot.akad.tenor; i++) {
                 db.installments.push({
-                    id: `CIC-${plot.code.replace(/[^a-zA-Z0-9]/g, '')}-${i}`,
+                    id: `CIC-${plot.code.replace(/[^A-Z0-9]/gi, '')}-${i}`,
                     plotId: plot.id,
                     bulanKe: i,
-                    jatuhTempo: addMonths(tanggalAkad, i),
+                    jatuhTempo: addMonths(tglAkad, i),
                     nominal: plot.akad.cicilanPerBulan,
                     status: 'Belum Bayar',
                     paidDate: null,
@@ -636,16 +1126,855 @@
             }
 
             saveDB();
-            closeModal();
-            showToast(`Akad Blok ${plot.code} berhasil divalidasi! Login ${plot.buyer.name} kini AKTIF.`, 'success');
+            const waMessage = `Halo ${plot.buyer.name}, Akad Kavling Makarti Hills Blok ${plot.code} (No: ${noAkad}) telah divalidasi.\n\nAkses Portal 1 Pintu Anda sudah AKTIF:\nEmail: ${plot.buyer.email}\nPassword: ${pass}\n\nTerima kasih telah mempercayai Makarti Hills.`;
+            openModal(`
+                <div class="p-6 text-center">
+                    <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3 text-2xl">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900 mb-1">Akad Tervalidasi & Login Aktif!</h3>
+                    <p class="text-xs text-slate-500 mb-4">Kredensial login dan ${plot.akad.tenor} jadwal cicilan untuk <strong>${plot.buyer.name}</strong> telah dibuat.</p>
+                    <textarea readonly rows="5" class="w-full text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 text-left">${waMessage}</textarea>
+                    <div class="flex flex-col sm:flex-row gap-2 justify-center">
+                        <button type="button" onclick="copyToClipboard(${JSON.stringify(waMessage)}, 'Pesan WhatsApp')" class="px-4 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition">
+                            <i class="fa-regular fa-copy mr-1.5"></i> Salin Pesan WA
+                        </button>
+                        <button type="button" onclick="openMouModal('${plot.id}')" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-emerald-950 text-xs font-bold rounded-xl transition">
+                            <i class="fa-solid fa-file-pdf mr-1.5"></i> Buka & Cetak MOU Akad
+                        </button>
+                        <button type="button" onclick="closeModal(); render();" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition">
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            `);
             render();
         }
 
-        function resetDemoData() {
-            localStorage.removeItem(STORAGE_KEY);
-            db = loadDB();
-            showToast('Data demo Makarti Hills berhasil di-reset ke kondisi awal.', 'info');
+        function verifyPayment(cicId, action) {
+            const cic = db.installments.find(c => c.id === cicId);
+            if (!cic) return;
+            const plot = db.plots.find(p => p.id === cic.plotId);
+
+            if (action === 'approve') {
+                cic.status = 'Lunas';
+                if (!Array.isArray(db.cashbook)) db.cashbook = [];
+                db.cashbook.push({
+                    id: `KAS-${Date.now().toString().slice(-6)}`,
+                    tanggal: cic.paidDate || new Date().toISOString().split('T')[0],
+                    tipe: 'Masuk',
+                    kategori: 'Cicilan Kavling',
+                    deskripsi: `Angsuran Bulan ke-${cic.bulanKe} Blok ${plot ? plot.code : '-'} (${plot && plot.buyer ? plot.buyer.name : '-'})`,
+                    nominal: cic.nominal,
+                    metode: cic.method || 'Transfer Bank',
+                    sumber: 'Otomatis',
+                    proofImage: cic.proofImage || null
+                });
+                if (plot) {
+                    const allForPlot = db.installments.filter(c => c.plotId === plot.id);
+                    if (allForPlot.length > 0 && allForPlot.every(c => c.status === 'Lunas')) {
+                        plot.status = 'Lunas';
+                    }
+                }
+                showToast('Pembayaran diterima! Kuitansi resmi & Buku Kas telah diperbarui.', 'success');
+            } else {
+                cic.status = 'Belum Bayar';
+                cic.paidDate = null;
+                cic.method = null;
+                cic.note = null;
+                cic.proofImage = null;
+                showToast('Pembayaran ditolak. Status kembali ke Belum Bayar.', 'warning');
+            }
+            saveDB();
             render();
+        }
+
+        function openAddCashbookModal() {
+            const today = new Date().toISOString().split('T')[0];
+            currentUploadedCashbookProof = null;
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Catat Transaksi Buku Kas</h3>
+                            <p class="text-xs text-slate-500">Catat pemasukan atau pengeluaran proyek Makarti Hills</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    <form onsubmit="submitAddCashbook(event)" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tipe Transaksi</label>
+                                <select id="kas-tipe" onchange="toggleCashbookPengambilField()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                    <option value="Masuk">Kas Masuk (+)</option>
+                                    <option value="Keluar">Kas Keluar / Penarikan (-)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+                                <input id="kas-tanggal" type="date" required value="${today}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+                        <div id="kas-pengambil-wrapper" class="hidden">
+                            <label class="block text-xs font-semibold text-rose-700 mb-1">Nama Pengambil / Penerima Dana</label>
+                            <input id="kas-pengambil" type="text" placeholder="Contoh: Hendra (Mandor Lapangan)" class="w-full rounded-xl border border-rose-300 bg-rose-50/40 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-600">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Kategori</label>
+                                <select id="kas-kategori" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                    <option value="Uang Muka / DP">Uang Muka / DP</option>
+                                    <option value="Booking Fee">Booking Fee</option>
+                                    <option value="Cicilan Kavling">Cicilan Kavling</option>
+                                    <option value="Pematangan Lahan">Pematangan Lahan</option>
+                                    <option value="Infrastruktur / Jalan">Infrastruktur / Jalan</option>
+                                    <option value="Legalitas / Notaris">Legalitas / Notaris</option>
+                                    <option value="Operasional & Pemasaran">Operasional & Pemasaran</option>
+                                    <option value="Lain-lain">Lain-lain</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Metode Pembayaran</label>
+                                <select id="kas-metode" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                    <option value="Transfer BRI">Transfer BRI</option>
+                                    <option value="Transfer Mandiri">Transfer Mandiri</option>
+                                    <option value="Transfer BCA">Transfer BCA</option>
+                                    <option value="Tunai">Tunai</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Nominal (Rp)</label>
+                            <input id="kas-nominal" type="number" required min="1000" step="1000" placeholder="Contoh: 1500000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Keterangan / Deskripsi</label>
+                            <textarea id="kas-deskripsi" rows="2" required placeholder="Contoh: Biaya sewa alat berat atau pembayaran DP" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-2">Bukti Foto Transaksi / Nota (Opsional)</label>
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <label class="cursor-pointer flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-800 transition text-center">
+                                    <i class="fa-solid fa-camera text-lg"></i>
+                                    <span class="text-xs font-bold">Foto Kamera HP</span>
+                                    <input id="kas-camera-input" type="file" accept="image/*" capture="environment" onchange="handleCashbookProofSelect(event)" class="hidden">
+                                </label>
+                                <label class="cursor-pointer flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition text-center">
+                                    <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
+                                    <span class="text-xs font-bold">Pilih dari Galeri</span>
+                                    <input id="kas-gallery-input" type="file" accept="image/*" onchange="handleCashbookProofSelect(event)" class="hidden">
+                                </label>
+                            </div>
+                            <div id="kas-proof-preview-container" class="hidden mt-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+                                <img id="kas-proof-preview-img" src="" alt="Preview Nota" class="w-14 h-14 rounded-lg object-cover border border-slate-300 bg-white shrink-0">
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-xs font-bold text-emerald-800">Foto siap disimpan</div>
+                                    <div id="kas-proof-file-name" class="text-[11px] text-slate-500 truncate"></div>
+                                </div>
+                                <button type="button" onclick="clearCashbookProofPreview()" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg text-xs" title="Hapus Foto">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Batal</button>
+                            <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-floppy-disk mr-1.5"></i> Simpan Transaksi
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `);
+        }
+
+        function toggleCashbookPengambilField() {
+            const tipe = document.getElementById('kas-tipe')?.value;
+            const wrap = document.getElementById('kas-pengambil-wrapper');
+            const input = document.getElementById('kas-pengambil');
+            if (!wrap || !input) return;
+            if (tipe === 'Keluar') {
+                wrap.classList.remove('hidden');
+                input.required = true;
+            } else {
+                wrap.classList.add('hidden');
+                input.required = false;
+                input.value = '';
+            }
+        }
+
+        let currentCashPrintMode = 'thermal'; // 'thermal' | 'normal'
+
+        function openCashbookPrintModal(id, mode = 'thermal') {
+            const k = (db.cashbook || []).find(item => item.id === id);
+            if (!k) return;
+            currentCashPrintMode = mode;
+            const dev = db.developer || {};
+            const pengambil = k.pengambil || '-';
+
+            const thermalHtml = `
+                <div id="printable-thermal" class="mx-auto bg-white border border-dashed border-slate-400 rounded-lg p-4 text-slate-900 font-mono text-xs leading-snug" style="max-width: 280px;">
+                    <div class="text-center border-b border-dashed border-slate-500 pb-2 mb-2">
+                        <div class="font-extrabold text-sm tracking-wide">MAKARTI HILLS</div>
+                        <div class="text-[10px]">Desa Makarti Jaya, Bahodopi</div>
+                        <div class="text-[10px] font-bold mt-1">STRUK PENARIKAN DANA</div>
+                    </div>
+                    <div class="space-y-1 text-[11px] border-b border-dashed border-slate-500 pb-2 mb-2">
+                        <div class="flex justify-between"><span>No.</span><span>${k.id}</span></div>
+                        <div class="flex justify-between"><span>Tgl</span><span>${formatDate(k.tanggal)}</span></div>
+                        <div class="flex justify-between"><span>Sumber</span><span class="font-bold text-right">${k.sumberDana || 'Kas Proyek'}</span></div>
+                        <div class="flex justify-between"><span>Metode</span><span>${k.metode}</span></div>
+                        <div class="flex justify-between gap-2"><span>Pengambil</span><span class="font-bold text-right">${pengambil}</span></div>
+                        <div class="flex justify-between gap-2"><span>Kategori</span><span class="text-right">${k.kategori}</span></div>
+                    </div>
+                    <div class="text-[11px] border-b border-dashed border-slate-500 pb-2 mb-2">
+                        <div class="font-semibold mb-0.5">Keterangan:</div>
+                        <div>${k.deskripsi}</div>
+                    </div>
+                    <div class="flex justify-between font-extrabold text-sm border-b border-dashed border-slate-500 pb-2 mb-3">
+                        <span>TOTAL</span>
+                        <span>${formatRupiah(k.nominal)}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-center text-[10px] pt-2">
+                        <div>
+                            <div>Kasir/Admin</div>
+                            <div class="h-8"></div>
+                            <div>(.............)</div>
+                        </div>
+                        <div>
+                            <div>Pengambil</div>
+                            <div class="h-8"></div>
+                            <div class="truncate">(${pengambil})</div>
+                        </div>
+                    </div>
+                    <div class="text-center text-[9px] text-slate-500 mt-3">Dicetak: ${formatDate(new Date().toISOString().split('T')[0])}</div>
+                </div>
+            `;
+
+            const normalHtml = `
+                <div id="printable-receipt" class="bg-white border-2 border-emerald-800 rounded-2xl p-6 relative overflow-hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-amber-500 pb-4 mb-5 gap-3">
+                        <div class="flex items-center gap-2">
+                            <div class="w-9 h-9 rounded-lg bg-emerald-800 text-amber-400 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-mountain-sun"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-extrabold text-emerald-900 tracking-tight leading-none">MAKARTI HILLS</h2>
+                                <p class="text-[11px] text-slate-500 font-medium">${dev.alamat || 'Desa Makarti Jaya, Bahodopi, Morowali'}</p>
+                            </div>
+                        </div>
+                        <div class="sm:text-right">
+                            <span class="inline-block px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-extrabold tracking-wider uppercase">Kuitansi Penarikan Dana</span>
+                            <p class="text-[11px] text-slate-500 mt-1 font-mono">No: ${k.id}</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2.5 text-sm mb-6">
+                        <div class="flex justify-between py-1.5 border-b border-dashed border-slate-200">
+                            <span class="text-slate-500">Telah Diserahkan Kepada</span>
+                            <span class="font-bold text-slate-900">${pengambil}</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-dashed border-slate-200">
+                            <span class="text-slate-500">Kategori Pengeluaran</span>
+                            <span class="font-semibold text-slate-800">${k.kategori}</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-dashed border-slate-200">
+                            <span class="text-slate-500">Sumber Dana</span>
+                            <span class="font-bold ${k.sumberDana === 'Dana Booking' ? 'text-amber-700' : 'text-emerald-800'}">${k.sumberDana || 'Kas Proyek'}</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-dashed border-slate-200 gap-4">
+                            <span class="text-slate-500 shrink-0">Untuk Keperluan</span>
+                            <span class="font-semibold text-slate-800 text-right">${k.deskripsi}</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-dashed border-slate-200">
+                            <span class="text-slate-500">Tanggal & Metode</span>
+                            <span class="font-semibold text-slate-800">${formatDate(k.tanggal)} • ${k.metode}</span>
+                        </div>
+                        <div class="flex justify-between items-center py-3 px-4 bg-rose-50 rounded-xl mt-3 border border-rose-100">
+                            <span class="text-rose-800 font-bold text-xs uppercase tracking-wider">Jumlah Penarikan</span>
+                            <span class="text-xl font-extrabold text-rose-900">${formatRupiah(k.nominal)}</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-6 pt-4 text-center text-xs">
+                        <div>
+                            <div class="text-slate-500">Dikeluarkan Oleh,</div>
+                            <div class="h-14"></div>
+                            <div class="font-bold underline text-slate-800">${dev.nama || 'Admin Keuangan Makarti Hills'}</div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500">Diterima / Diambil Oleh,</div>
+                            <div class="h-14"></div>
+                            <div class="font-bold underline text-slate-800">${pengambil}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            openModal(`
+                <div class="p-5 sm:p-6">
+                    <div class="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-900">Cetak Bukti Penarikan Dana</h3>
+                            <p class="text-xs text-slate-500">Pilih format printer sesuai perangkat yang Anda gunakan.</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+
+                    <div class="no-print grid grid-cols-2 gap-2 mb-4">
+                        <button onclick="openCashbookPrintModal('${k.id}', 'thermal')" class="py-2 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${mode === 'thermal' ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                            <i class="fa-solid fa-receipt"></i> Struk Thermal (RPP02N 58mm)
+                        </button>
+                        <button onclick="openCashbookPrintModal('${k.id}', 'normal')" class="py-2 px-3 rounded-xl text-xs font-bold border transition flex items-center justify-center gap-1.5 ${mode === 'normal' ? 'bg-emerald-800 text-white border-emerald-800 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                            <i class="fa-solid fa-file-invoice"></i> Kuitansi Normal (A4 / A5)
+                        </button>
+                    </div>
+
+                    ${mode === 'thermal' ? thermalHtml : normalHtml}
+
+                    <div class="no-print flex items-center justify-end gap-2 mt-5 pt-3 border-t border-slate-100">
+                        <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Tutup</button>
+                        <button onclick="window.print()" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-print"></i> Cetak Sekarang
+                        </button>
+                    </div>
+                </div>
+            `, mode === 'thermal' ? 'max-w-md' : 'max-w-xl');
+        }
+
+        function openPlotProgressModal(plotId) {
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot || !plot.buyer) {
+                showToast('Data nasabah untuk kavling ini belum tersedia.', 'warning');
+                return;
+            }
+            const akad = plot.akad || {};
+            const myInstallments = db.installments.filter(c => c.plotId === plot.id).sort((a, b) => a.bulanKe - b.bulanKe);
+            const paidRows = myInstallments.filter(c => c.status === 'Lunas');
+            const totalCicilanTerbayar = paidRows.reduce((s, c) => s + c.nominal, 0);
+            const dp = akad.dp || 0;
+            const totalTerbayar = dp + totalCicilanTerbayar;
+            const sisaPokok = Math.max(0, plot.price - totalTerbayar);
+            const sisaBulan = Math.max(0, myInstallments.length - paidRows.length);
+            const progressPct = plot.price > 0 ? Math.min(100, Math.round((totalTerbayar / plot.price) * 100)) : 0;
+
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Detail Cicilan & Sisa Pokok — Blok ${plot.code}</h3>
+                            <p class="text-xs text-slate-500">${plot.buyer.name} • ${plot.buyer.wa}</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div class="text-[11px] text-slate-500">Harga Kavling</div>
+                            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${formatRupiah(plot.price)}</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                            <div class="text-[11px] text-emerald-700">Total Dibayar (inc. DP)</div>
+                            <div class="text-sm font-extrabold text-emerald-900 mt-0.5">${formatRupiah(totalTerbayar)}</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                            <div class="text-[11px] text-amber-700">Sisa Pokok</div>
+                            <div class="text-sm font-extrabold text-amber-900 mt-0.5">${formatRupiah(sisaPokok)}</div>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <div class="text-[11px] text-slate-500">Sisa Cicilan</div>
+                            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${sisaBulan} / ${myInstallments.length} Bln</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-slate-600">Progres Pelunasan</span>
+                            <span class="text-emerald-800">${progressPct}%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div class="h-full bg-gradient-to-r from-emerald-700 to-amber-500 rounded-full" style="width: ${progressPct}%"></div>
+                        </div>
+                    </div>
+
+                    <div class="max-h-64 overflow-y-auto border border-slate-200 rounded-xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 uppercase sticky top-0 border-b border-slate-200">
+                                <tr>
+                                    <th class="px-3 py-2">Bln</th>
+                                    <th class="px-3 py-2">Jatuh Tempo</th>
+                                    <th class="px-3 py-2 text-right">Nominal</th>
+                                    <th class="px-3 py-2">Status</th>
+                                    <th class="px-3 py-2">Tgl Bayar</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${myInstallments.map(c => {
+                                    const lateDays = c.status === 'Belum Bayar' ? getDaysOverdue(c.jatuhTempo) : 0;
+                                    return `
+                                    <tr class="hover:bg-slate-50/70 ${lateDays > 0 ? 'bg-rose-50/40' : ''}">
+                                        <td class="px-3 py-2 font-semibold">Ke-${c.bulanKe}</td>
+                                        <td class="px-3 py-2">${formatDate(c.jatuhTempo)}</td>
+                                        <td class="px-3 py-2 text-right font-semibold">${formatRupiah(c.nominal)}</td>
+                                        <td class="px-3 py-2">
+                                            ${getStatusBadge(c.status)}
+                                            ${lateDays > 0 ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5"><i class="fa-solid fa-triangle-exclamation mr-0.5"></i>Terlambat ${lateDays} hari</div>` : ''}
+                                        </td>
+                                        <td class="px-3 py-2 text-slate-500">${c.paidDate ? formatDate(c.paidDate) : '-'}</td>
+                                    </tr>
+                                `;}).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 mt-5 pt-3 border-t border-slate-100">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button onclick="exportPlotInstallmentsExcel('${plot.id}')" class="px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition">
+                                <i class="fa-solid fa-file-excel mr-1"></i> Excel
+                            </button>
+                            <button onclick="openPlotReportPrintModal('${plot.id}')" class="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition">
+                                <i class="fa-solid fa-file-pdf mr-1"></i> PDF / Print
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="openMouModal('${plot.id}')" class="px-4 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition">
+                                <i class="fa-solid fa-file-contract mr-1"></i> MOU Akad
+                            </button>
+                            <button onclick="closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `, 'max-w-2xl');
+        }
+
+        // ============================================================
+        // 4B. EXPORT EXCEL (CSV) & PRINTABLE PDF REPORTS
+        // ============================================================
+        function downloadCSV(filename, headers, rows) {
+            const escapeCell = (val) => {
+                const str = String(val ?? '');
+                if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+                    return `"${str.replace(/"/g, '""')}"`;
+                }
+                return str;
+            };
+            const csvLines = [
+                headers.map(escapeCell).join(','),
+                ...rows.map(r => r.map(escapeCell).join(','))
+            ];
+            // UTF-8 BOM so Microsoft Excel reads characters & columns cleanly
+            const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`File ${filename} berhasil diunduh!`, 'success');
+        }
+
+        function exportPlotInstallmentsExcel(plotId) {
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot || !plot.buyer) {
+                showToast('Data kavling belum memiliki nasabah.', 'warning');
+                return;
+            }
+            const akad = plot.akad || {};
+            const myInstallments = db.installments.filter(c => c.plotId === plot.id).sort((a, b) => a.bulanKe - b.bulanKe);
+            const headers = ['Blok', 'Nama Nasabah', 'Bulan Ke', 'Jatuh Tempo', 'Nominal (Rp)', 'Status', 'Tanggal Bayar', 'Metode', 'Catatan'];
+            const rows = myInstallments.map(c => [
+                plot.code,
+                plot.buyer.name,
+                c.bulanKe,
+                c.jatuhTempo,
+                c.nominal,
+                c.status,
+                c.paidDate || '-',
+                c.method || '-',
+                c.note || '-'
+            ]);
+            const paidTotal = myInstallments.filter(c => c.status === 'Lunas').reduce((s, c) => s + c.nominal, 0);
+            const dp = akad.dp || 0;
+            rows.push([]);
+            rows.push(['RINGKASAN', '', 'Harga Kavling', plot.price, 'DP', dp, 'Total Cicilan Lunas', paidTotal, 'Sisa Pokok: ' + Math.max(0, plot.price - dp - paidTotal)]);
+            downloadCSV(`Laporan_Cicilan_Blok_${plot.code}_${plot.buyer.name.replace(/\s+/g, '_')}.csv`, headers, rows);
+        }
+
+        function exportAllPlotsExcel() {
+            const headers = ['Kode Blok', 'Ukuran', 'Harga Kavling (Rp)', 'Status', 'Nama Nasabah', 'No. WA', 'Email', 'No. Akad', 'Tgl Akad', 'DP (Rp)', 'Tenor (Bln)', 'Cicilan/Bln (Rp)'];
+            const rows = db.plots.map(p => [
+                p.code,
+                p.size,
+                p.price,
+                p.status,
+                p.buyer ? p.buyer.name : '-',
+                p.buyer ? p.buyer.wa : '-',
+                p.buyer ? p.buyer.email : '-',
+                p.akad ? (p.akad.noAkad || '-') : '-',
+                p.akad ? (p.akad.tanggalAkad || '-') : '-',
+                p.akad ? (p.akad.dp || 0) : 0,
+                p.akad ? (p.akad.tenor || 0) : 0,
+                p.akad ? (p.akad.cicilanPerBulan || 0) : 0
+            ]);
+            downloadCSV(`Backup_Master_Kavling_Makarti_Hills_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+        }
+
+        function exportCashbookExcel() {
+            const entries = Array.isArray(db.cashbook) ? db.cashbook : [];
+            const headers = ['Tanggal', 'Tipe', 'Kategori', 'Metode', 'Keterangan', 'Nominal (Rp)', 'Sumber'];
+            const rows = entries
+                .slice()
+                .sort((a, b) => (a.tanggal || '').localeCompare(b.tanggal || ''))
+                .map(k => [
+                    k.tanggal,
+                    k.tipe,
+                    k.kategori,
+                    k.metode,
+                    k.deskripsi,
+                    k.nominal,
+                    k.sumber || 'Manual'
+                ]);
+            downloadCSV(`Backup_Buku_Kas_Makarti_Hills_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+        }
+
+        function exportAllInstallmentsExcel() {
+            const headers = ['Blok', 'Nama Nasabah', 'Bulan Ke', 'Jatuh Tempo', 'Nominal (Rp)', 'Status', 'Tanggal Bayar', 'Metode'];
+            const rows = db.installments.map(c => {
+                const plot = db.plots.find(p => p.id === c.plotId);
+                return [
+                    plot ? plot.code : '-',
+                    plot && plot.buyer ? plot.buyer.name : '-',
+                    c.bulanKe,
+                    c.jatuhTempo,
+                    c.nominal,
+                    c.status,
+                    c.paidDate || '-',
+                    c.method || '-'
+                ];
+            });
+            downloadCSV(`Backup_Semua_Cicilan_Makarti_Hills_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+        }
+
+        function openPlotReportPrintModal(plotId) {
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot || !plot.buyer) {
+                showToast('Data nasabah untuk kavling ini belum tersedia.', 'warning');
+                return;
+            }
+            const dev = db.developer || {};
+            const akad = plot.akad || {};
+            const myInstallments = db.installments.filter(c => c.plotId === plot.id).sort((a, b) => a.bulanKe - b.bulanKe);
+            const paidRows = myInstallments.filter(c => c.status === 'Lunas');
+            const totalCicilanTerbayar = paidRows.reduce((s, c) => s + c.nominal, 0);
+            const dp = akad.dp || 0;
+            const totalTerbayar = dp + totalCicilanTerbayar;
+            const sisaPokok = Math.max(0, plot.price - totalTerbayar);
+
+            openModal(`
+                <div class="p-4 sm:p-6">
+                    <div class="no-print flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900">Laporan Transaksi Kavling — Blok ${plot.code}</h3>
+                            <p class="text-xs text-slate-500">Siap dicetak atau disimpan sebagai PDF untuk diberikan kepada nasabah.</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+
+                    <div id="printable-mou" class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 text-slate-900 text-xs leading-relaxed space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-emerald-900 pb-3 gap-2 mou-print-bw">
+                            <div>
+                                <h2 class="text-base sm:text-lg font-extrabold tracking-wide uppercase">REKAP TRANSAKSI & SISA POKOK KAVLING</h2>
+                                <div class="text-xs font-bold text-emerald-900 mou-print-bw">KAVLING MAKARTI HILLS • ${dev.alamat || 'Bahodopi, Morowali'}</div>
+                            </div>
+                            <div class="sm:text-right text-[11px] text-slate-600">
+                                Tanggal Cetak: <strong>${formatDate(new Date().toISOString().split('T')[0])}</strong>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 mou-print-bw">
+                            <div>
+                                <div>Nama Nasabah: <strong>${plot.buyer.name}</strong></div>
+                                <div>No. WA / Email: ${plot.buyer.wa} / ${plot.buyer.email}</div>
+                                <div>Blok / Ukuran: <strong>Blok ${plot.code} (${plot.size})</strong></div>
+                            </div>
+                            <div>
+                                <div>No. Akad: <strong class="font-mono">${akad.noAkad || '-'}</strong></div>
+                                <div>Harga Kavling: <strong>${formatRupiah(plot.price)}</strong></div>
+                                <div>Uang Muka (DP): <strong>${formatRupiah(dp)}</strong></div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="p-2.5 rounded-lg border border-slate-200">
+                                <div class="text-[10px] text-slate-500 uppercase">Total Sudah Dibayar</div>
+                                <div class="text-sm font-extrabold text-emerald-900">${formatRupiah(totalTerbayar)}</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg border border-slate-200">
+                                <div class="text-[10px] text-slate-500 uppercase">Sisa Pokok Kavling</div>
+                                <div class="text-sm font-extrabold text-amber-800">${formatRupiah(sisaPokok)}</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg border border-slate-200">
+                                <div class="text-[10px] text-slate-500 uppercase">Sisa Tenor</div>
+                                <div class="text-sm font-extrabold text-slate-900">${Math.max(0, myInstallments.length - paidRows.length)} / ${myInstallments.length} Bln</div>
+                            </div>
+                        </div>
+
+                        <table class="w-full text-left border-collapse border border-slate-300 text-[11px]">
+                            <thead>
+                                <tr class="bg-slate-100">
+                                    <th class="border border-slate-300 px-2.5 py-1.5">Bln</th>
+                                    <th class="border border-slate-300 px-2.5 py-1.5">Jatuh Tempo</th>
+                                    <th class="border border-slate-300 px-2.5 py-1.5 text-right">Nominal</th>
+                                    <th class="border border-slate-300 px-2.5 py-1.5">Status</th>
+                                    <th class="border border-slate-300 px-2.5 py-1.5">Tgl Bayar</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${myInstallments.map(c => `
+                                    <tr>
+                                        <td class="border border-slate-300 px-2.5 py-1">Ke-${c.bulanKe}</td>
+                                        <td class="border border-slate-300 px-2.5 py-1">${formatDate(c.jatuhTempo)}</td>
+                                        <td class="border border-slate-300 px-2.5 py-1 text-right">${formatRupiah(c.nominal)}</td>
+                                        <td class="border border-slate-300 px-2.5 py-1 font-semibold">${c.status}</td>
+                                        <td class="border border-slate-300 px-2.5 py-1">${c.paidDate ? formatDate(c.paidDate) : '-'}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+
+                        <div class="flex justify-end pt-4 text-center">
+                            <div class="w-48">
+                                <div class="text-[11px] text-slate-600">Diterbitkan Oleh,</div>
+                                <div class="h-12"></div>
+                                <div class="font-bold underline">${dev.nama || 'Admin Makarti Hills'}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="no-print flex items-center justify-end gap-2 mt-4">
+                        <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Tutup</button>
+                        <button onclick="window.print()" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-print"></i> Cetak / Simpan PDF
+                        </button>
+                    </div>
+                </div>
+            `, 'max-w-3xl');
+        }
+
+        function resetDemoData() {
+            const seed = generateSeedData();
+            db = seed;
+            saveDB();
+            showToast('Data demo Makarti Hills telah direset ke kondisi awal.', 'info');
+            render();
+        }
+
+        function openDevSettingsModal() {
+            const dev = db.developer || {};
+            openModal(`
+                <div class="p-6">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-900">Identitas Developer (Pihak Pertama)</h3>
+                            <p class="text-xs text-slate-500">Data ini otomatis digunakan pada dokumen MOU Akad & Laporan PDF</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+                    <form onsubmit="submitDevSettings(event)" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Lengkap</label>
+                                <input id="dev-nama" type="text" required value="${dev.nama || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Jabatan</label>
+                                <input id="dev-jabatan" type="text" required value="${dev.jabatan || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Developer</label>
+                                <input id="dev-wa" type="text" value="${dev.wa || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">NIK Developer</label>
+                                <input id="dev-nik" type="text" value="${dev.nik || ''}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Booking Fee / Kavling (Rp)</label>
+                                <input id="dev-booking" type="number" min="0" step="50000" value="${dev.bookingFee || 250000}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tarif PPJB Terbaru (Rp)</label>
+                                <input id="dev-ppjb" type="number" min="0" step="100000" value="${dev.biayaPpjb || 1500000}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Tarif Pecah Sertifikat (Rp)</label>
+                                <input id="dev-pecah" type="number" min="0" step="250000" value="${dev.biayaPecahSertifikat || 5000000}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Biaya Sertifikat / Balik Nama (Rp)</label>
+                                <input id="dev-legalitas" type="number" min="0" step="500000" value="${dev.biayaLegalitas || 15000000}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Potongan Batal (%)</label>
+                                <input id="dev-potongan" type="number" min="0" max="100" value="${dev.potonganPembatalanPct || 20}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                            <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">Batal</button>
+                            <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl transition shadow-sm">
+                                <i class="fa-solid fa-floppy-disk mr-1.5"></i> Simpan Identitas
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `, 'max-w-xl');
+        }
+
+        function submitDevSettings(e) {
+            e.preventDefault();
+            db.developer = {
+                nama: document.getElementById('dev-nama').value.trim(),
+                jabatan: document.getElementById('dev-jabatan').value.trim(),
+                wa: document.getElementById('dev-wa').value.trim(),
+                nik: document.getElementById('dev-nik').value.trim(),
+                alamat: document.getElementById('dev-alamat').value.trim(),
+                lokasiProyek: document.getElementById('dev-lokasi').value.trim(),
+                bookingFee: Number(document.getElementById('dev-booking').value || 0),
+                biayaPpjb: Number(document.getElementById('dev-ppjb')?.value || 0),
+                biayaPecahSertifikat: Number(document.getElementById('dev-pecah')?.value || 0),
+                biayaLegalitas: Number(document.getElementById('dev-legalitas').value || 0),
+                potonganPembatalanPct: Number(document.getElementById('dev-potongan').value || 0)
+            };
+            saveDB();
+            closeModal();
+            showToast('Tarif terbaru & Identitas Developer disimpan (akad lama tidak berubah).', 'success');
+            render();
+        }
+
+        function openMouModal(plotId) {
+            const plot = db.plots.find(p => p.id === plotId);
+            if (!plot || !plot.buyer) {
+                showToast('Data kavling atau pembeli belum lengkap untuk mencetak MOU.', 'warning');
+                return;
+            }
+            const dev = db.developer || {};
+            const akad = plot.akad || {};
+            const buyer = plot.buyer;
+            const noAkad = akad.noAkad || `.../MOU-AKAD/MH/.../${new Date().getFullYear()}`;
+            const tglAkad = akad.tanggalAkad ? formatDate(akad.tanggalAkad) : '.......................... 2026';
+            const bookingFee = akad.bookingFee || dev.bookingFee || 250000;
+            const biayaLegalitas = akad.biayaLegalitas || dev.biayaLegalitas || 15000000;
+            const potonganPct = akad.potonganPembatalanPct || dev.potonganPembatalanPct || 20;
+
+            openModal(`
+                <div class="p-4 sm:p-6">
+                    <div class="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-bold text-slate-900">Dokumen MOU Akad (PPJB) — Blok ${plot.code}</h3>
+                            <p class="text-xs text-slate-500">Siap dicetak atau disimpan sebagai PDF melalui tombol Cetak di bawah.</p>
+                        </div>
+                        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    </div>
+
+                    <div id="printable-mou" class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 text-slate-900 text-xs sm:text-sm leading-relaxed space-y-4">
+                        <div class="text-center border-b-2 border-emerald-900 pb-3 mou-print-bw">
+                            <h2 class="text-base sm:text-lg font-extrabold tracking-wide uppercase">SURAT PERJANJIAN PENGIKATAN JUAL BELI (PPJB) / MOU AKAD</h2>
+                            <div class="text-sm font-bold text-emerald-900 mou-print-bw">KAVLING MAKARTI HILLS</div>
+                            <div class="text-xs font-mono text-slate-600 mt-1">Nomor: ${noAkad}</div>
+                        </div>
+
+                        <p>Pada hari ini, tanggal <strong>${tglAkad}</strong>, bertempat di <strong>${dev.lokasiProyek || 'Desa Makarti Jaya, Kec. Bahodopi, Kab. Morowali, Sulawesi Tengah'}</strong>, kami yang bertanda tangan di bawah ini:</p>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200 mou-print-bw">
+                            <div>
+                                <div class="font-bold text-emerald-900 mb-1 mou-print-bw">1. PIHAK PERTAMA (PENJUAL / PENGEMBANG)</div>
+                                <div>Nama: <strong>${dev.nama || 'A. Muhammad Syaifullah., SE. MM'}</strong></div>
+                                <div>Jabatan: ${dev.jabatan || 'Pengembang Kavling Makarti Hills'}</div>
+                                <div>Alamat: ${dev.alamat || '-'}</div>
+                                <div>No. WA: ${dev.wa || '-'}</div>
+                            </div>
+                            <div>
+                                <div class="font-bold text-emerald-900 mb-1 mou-print-bw">2. PIHAK KEDUA (PEMBELI / NASABAH)</div>
+                                <div>Nama: <strong>${buyer.name}</strong></div>
+                                <div>NIK: ${buyer.nik || '........................'}</div>
+                                <div>Alamat: ${buyer.alamat || '........................'}</div>
+                                <div>No. WA / Email: ${buyer.wa || '-'} / ${buyer.email || '-'}</div>
+                            </div>
+                        </div>
+
+                        <p>Dengan ini PARA PIHAK sepakat untuk mengikatkan diri dalam Perjanjian Pengikatan Jual Beli (PPJB) / MOU Akad Kavling Tanah dengan syarat dan ketentuan sebagai berikut:</p>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 1 — Objek Perjanjian</h4>
+                            <p>PIHAK PERTAMA menjual kepada PIHAK KEDUA sebidang tanah kavling di kawasan <strong>Makarti Hills</strong> pada <strong>Blok ${plot.code}</strong> dengan ukuran/luas <strong>${plot.size}</strong> sesuai denah (<em>site plan</em>) resmi yang bebas dari sengketa pihak lain.</p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 2 — Harga, Pembayaran, dan Biaya Legalitas</h4>
+                            <ul class="list-disc pl-5 space-y-1">
+                                <li>Harga tanah kavling yang disepakati sebesar <strong>${formatRupiah(plot.price)}</strong> (${akad.paket || 'Sesuai Akad'}).</li>
+                                <li><strong>Booking Fee</strong> sebesar <strong>${formatRupiah(bookingFee)}</strong> sebagai tanda jadi pemesanan kavling.</li>
+                                <li>Uang Muka (DP): <strong>${formatRupiah(akad.dp || 0)}</strong>.</li>
+                                <li>Tenor Cicilan: <strong>${akad.tenor || 0} bulan</strong> dengan angsuran sebesar <strong>${formatRupiah(akad.cicilanPerBulan || 0)}/bulan</strong>, jatuh tempo setiap tanggal <strong>${akad.tglJatuhTempo || 10}</strong>.</li>
+                                <li>Biaya pengurusan pemecahan/balik nama sertifikat sebesar <strong>${formatRupiah(biayaLegalitas)}</strong> tidak termasuk harga dasar kavling kecuali dinyatakan lain.</li>
+                            </ul>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 3 — Akses Aplikasi Satu Pintu</h4>
+                            <p>Pengelolaan jadwal cicilan, unggah bukti transfer, dan kuitansi resmi dilakukan secara satu pintu melalui aplikasi web <strong>Makarti Hills</strong>. Akses login PIHAK KEDUA diaktifkan pasca-akad dan catatan pembayaran terverifikasi di sistem diakui sebagai alat bukti administrasi yang sah.</p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 4 — Hak dan Kewajiban Para Pihak</h4>
+                            <p>PIHAK PERTAMA wajib menjaga legalitas lahan, memelihara akses aplikasi, menerbitkan kuitansi digital, dan memproses serah terima hak setelah pelunasan. PIHAK KEDUA wajib membayar cicilan tepat waktu serta menjaga kerahasiaan akun login.</p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 5 — Keterlambatan dan Pembatalan</h4>
+                            <p>Keterlambatan lebih dari 7 hari kalender dapat dikenakan peringatan melalui WhatsApp/aplikasi. Tunggakan 3 bulan berturut-turut tanpa kesepakatan ulang dapat mengakibatkan pembatalan sepihak. Dalam hal pembatalan, <em>booking fee</em> tidak dapat dikembalikan dan pengembalian dana angsuran dipotong biaya administrasi/pemasaran sebesar <strong>${potonganPct}%</strong>.</p>
+                        </div>
+
+                        <div class="space-y-2">
+                            <h4 class="font-bold uppercase text-xs tracking-wide border-b border-slate-200 pb-0.5">Pasal 6 & 7 — Penyelesaian Sengketa & Penutup</h4>
+                            <p>Perselisihan diselesaikan secara musyawarah untuk mufakat, atau melalui domisili hukum Pengadilan Negeri Kabupaten Morowali. Perjanjian ini dibuat dalam rangkap 2 (dua) bermeterai cukup serta 1 (satu) salinan digital di dalam aplikasi Makarti Hills.</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-6 pt-6 text-center">
+                            <div>
+                                <div class="font-bold">PIHAK PERTAMA</div>
+                                <div class="text-[11px] text-slate-500">Penjual / Pengembang</div>
+                                <div class="h-16 flex items-center justify-center text-[10px] text-slate-400 italic">(Materai Rp 10.000)</div>
+                                <div class="font-bold underline">${dev.nama || 'A. Muhammad Syaifullah., SE. MM'}</div>
+                            </div>
+                            <div>
+                                <div class="font-bold">PIHAK KEDUA</div>
+                                <div class="text-[11px] text-slate-500">Pembeli / Nasabah</div>
+                                <div class="h-16"></div>
+                                <div class="font-bold underline">${buyer.name}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-6 pt-4 text-center text-[11px] text-slate-600">
+                            <div>Saksi PIHAK PERTAMA<br><br>( .................................... )</div>
+                            <div>Saksi PIHAK KEDUA<br><br>( .................................... )</div>
+                        </div>
+                    </div>
+
+                    <div class="no-print flex items-center justify-end gap-2 mt-4">
+                        <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">Tutup</button>
+                        <button onclick="window.print()" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-xl shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-print"></i> Cetak / Download PDF MOU
+                        </button>
+                    </div>
+                </div>
+            `, 'max-w-3xl');
         }
 
         // ============================================================
@@ -1036,9 +2365,36 @@
             const paidInstallments = db.installments.filter(c => c.status === 'Lunas');
             const pendingInstallments = db.installments.filter(c => c.status === 'Menunggu Verifikasi');
             const unpaidInstallments = db.installments.filter(c => c.status === 'Belum Bayar');
+            const overdueInstallments = unpaidInstallments
+                .map(c => ({ ...c, daysLate: getDaysOverdue(c.jatuhTempo) }))
+                .filter(c => c.daysLate > 0)
+                .sort((a, b) => b.daysLate - a.daysLate);
 
             const totalPemasukanCicilan = paidInstallments.reduce((sum, c) => sum + c.nominal, 0);
             const totalSisaTagihan = unpaidInstallments.reduce((sum, c) => sum + c.nominal, 0) + pendingInstallments.reduce((sum, c) => sum + c.nominal, 0);
+
+            const cashbookEntries = Array.isArray(db.cashbook) ? db.cashbook : [];
+            const totalKasMasuk = cashbookEntries.filter(k => k.tipe === 'Masuk').reduce((s, k) => s + k.nominal, 0);
+            const totalKasKeluarProyek = cashbookEntries.filter(k => k.tipe === 'Keluar' && k.sumberDana !== 'Dana Booking').reduce((s, k) => s + k.nominal, 0);
+            const totalKasKeluarBooking = cashbookEntries.filter(k => k.tipe === 'Keluar' && k.sumberDana === 'Dana Booking').reduce((s, k) => s + k.nominal, 0);
+            const saldoKasBersih = totalKasMasuk - totalKasKeluarProyek;
+
+            // Perhitungan Menu Keuangan (Terpisah antara Omzet Harga Kavling & Uang Booking)
+            const bookedOrSoldPlots = db.plots.filter(p => p.status !== 'Available');
+            const totalOmzetKavling = bookedOrSoldPlots.reduce((s, p) => s + (p.price || 0), 0);
+            const kavling40Bulan = bookedOrSoldPlots.filter(p => p.akad && Number(p.akad.tenor) === 40);
+            const totalKavling40Bulan = kavling40Bulan.length;
+            const totalOmzet40Bulan = kavling40Bulan.reduce((s, p) => s + (p.price || 0), 0);
+            const totalUangBookingTerpisah = bookedOrSoldPlots.reduce((s, p) => s + ((p.akad && p.akad.bookingFee) ? Number(p.akad.bookingFee) : (db.developer.bookingFee || 250000)), 0);
+            const sisaSaldoBooking = Math.max(0, totalUangBookingTerpisah - totalKasKeluarBooking);
+            const filteredCashbook = cashbookEntries
+                .filter(k => {
+                    const matchTipe = cashbookFilter === 'ALL' || k.tipe === cashbookFilter;
+                    const q = cashbookSearch.toLowerCase();
+                    const matchQ = !q || k.deskripsi.toLowerCase().includes(q) || k.kategori.toLowerCase().includes(q) || k.metode.toLowerCase().includes(q);
+                    return matchTipe && matchQ;
+                })
+                .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
 
             const filteredPlots = db.plots.filter(p => {
                 const matchStatus = statusFilter === 'ALL' || p.status === statusFilter;
@@ -1114,146 +2470,120 @@
                                 <i class="fa-solid fa-receipt"></i> Verifikasi Bayar
                                 ${pendingInstallments.length > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold">${pendingInstallments.length}</span>` : ''}
                             </button>
+                            <button onclick="adminActiveTab='keuangan'; render()" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${adminActiveTab==='keuangan' ? 'bg-emerald-800 text-white shadow' : 'text-slate-600 hover:bg-slate-50'}">
+                                <i class="fa-solid fa-wallet mr-1.5"></i> Keuangan
+                            </button>
                             <button onclick="adminActiveTab='laporan'; render()" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${adminActiveTab==='laporan' ? 'bg-emerald-800 text-white shadow' : 'text-slate-600 hover:bg-slate-50'}">
                                 <i class="fa-solid fa-chart-pie mr-1.5"></i> Laporan Ringkas
                             </button>
                         </div>
                         ${adminActiveTab === 'kavling' ? `
-                            <button onclick="openAddBookingModal()" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
-                                <i class="fa-solid fa-plus"></i> Tambah Booking / Kavling
-                            </button>
+                            <div class="flex items-center gap-2">
+                                <button onclick="openAddPlotModal()" class="px-4 py-2.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                                    <i class="fa-solid fa-layer-group"></i> Tambah Kavling Baru
+                                </button>
+                                <button onclick="openAddBookingModal()" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                                    <i class="fa-solid fa-plus"></i> Penjualan / Booking Baru
+                                </button>
+                            </div>
+                        ` : adminActiveTab === 'keuangan' ? `
+                            <div class="flex items-center gap-2">
+                                <button onclick="exportCashbookExcel()" class="px-3.5 py-2.5 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-file-excel"></i> Export Excel
+                                </button>
+                                <button onclick="openAddCashbookModal()" class="px-4 py-2.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                                    <i class="fa-solid fa-plus"></i> Catat Transaksi
+                                </button>
+                            </div>
                         ` : ''}
                     </div>
 
                     <!-- TAB 1: MASTER KAVLING -->
                     ${adminActiveTab === 'kavling' ? `
                         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3 justify-between">
-                                <div class="relative flex-1 max-w-sm">
-                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
-                                    <input type="text" value="${searchFilter}" oninput="searchFilter=this.value; render()" placeholder="Cari blok atau nama nasabah..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                            <div class="p-4 border-b border-slate-100 flex flex-col gap-3">
+                                <div class="flex md:hidden items-center gap-2">
+                                    <button onclick="openAddPlotModal()" class="flex-1 py-2 px-3 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition inline-flex items-center justify-center gap-1.5">
+                                        <i class="fa-solid fa-layer-group"></i> Tambah Kavling
+                                    </button>
+                                    <button onclick="openAddBookingModal()" class="flex-1 py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shadow-sm transition inline-flex items-center justify-center gap-1.5">
+                                        <i class="fa-solid fa-plus"></i> Booking Baru
+                                    </button>
                                 </div>
-                                <select onchange="statusFilter=this.value; render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
-                                    <option value="ALL" ${statusFilter==='ALL'?'selected':''}>Semua Status</option>
-                                    <option value="Available" ${statusFilter==='Available'?'selected':''}>Available</option>
-                                    <option value="Booking" ${statusFilter==='Booking'?'selected':''}>Booking (Menunggu Akad)</option>
-                                    <option value="Akad Aktif" ${statusFilter==='Akad Aktif'?'selected':''}>Akad Aktif</option>
-                                    <option value="Lunas" ${statusFilter==='Lunas'?'selected':''}>Lunas</option>
-                                </select>
+                                <div class="flex flex-col sm:flex-row gap-3 justify-between">
+                                    <div class="relative flex-1 max-w-sm">
+                                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-sm"></i>
+                                        <input type="text" value="${searchFilter}" oninput="searchFilter=this.value; render()" placeholder="Cari blok atau nama nasabah..." class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                    </div>
+                                    <select onchange="statusFilter=this.value; render()" class="rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700">
+                                        <option value="ALL" ${statusFilter==='ALL'?'selected':''}>Semua Status</option>
+                                        <option value="Available" ${statusFilter==='Available'?'selected':''}>Available</option>
+                                        <option value="Booking" ${statusFilter==='Booking'?'selected':''}>Booking (Menunggu Akad)</option>
+                                        <option value="Akad Aktif" ${statusFilter==='Akad Aktif'?'selected':''}>Akad Aktif</option>
+                                        <option value="Lunas" ${statusFilter==='Lunas'?'selected':''}>Lunas</option>
+                                    </select>
+                                </div>
                             </div>
-                            <div class="overflow-x-auto">
-                                <table class="w-full text-left text-sm">
-                                    <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
-                                        <tr>
-                                            <th class="px-5 py-3.5 font-semibold">Kavling</th>
-                                            <th class="px-5 py-3.5 font-semibold">Harga</th>
-                                            <th class="px-5 py-3.5 font-semibold">Status</th>
-                                            <th class="px-5 py-3.5 font-semibold">Nasabah & Skema</th>
-                                            <th class="px-5 py-3.5 font-semibold text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-slate-100">
-                                        ${filteredPlots.map(p => `
-                                            <tr class="hover:bg-slate-50/70 transition">
-                                                <td class="px-5 py-4">
-                                                    <div class="font-bold text-slate-900">Blok ${p.code}</div>
-                                                    <div class="text-xs text-slate-500">${p.size}</div>
-                                                </td>
-                                                <td class="px-5 py-4 font-semibold text-slate-800 whitespace-nowrap">${formatRupiah(p.price)}</td>
-                                                <td class="px-5 py-4 whitespace-nowrap">${getStatusBadge(p.status)}</td>
-                                                <td class="px-5 py-4">
-                                                    ${p.buyer ? `
-                                                        <div class="font-semibold text-slate-900">${p.buyer.name}</div>
-                                                        <div class="text-xs text-slate-500">${p.buyer.email} • ${p.buyer.wa}</div>
-                                                        <div class="text-[11px] text-emerald-800 font-medium mt-0.5">${p.akad.paket} @ ${formatRupiah(p.akad.cicilanPerBulan)}/bln</div>
-                                                    ` : `<span class="text-xs text-slate-400 italic">Belum ada pembeli</span>`}
-                                                </td>
-                                                <td class="px-5 py-4 text-right whitespace-nowrap">
-                                                    <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                                                        ${p.buyer ? `
-                                                            <button onclick="openMouModal('${p.id}')" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
-                                                                <i class="fa-solid fa-file-contract"></i> Lihat / Cetak MOU
-                                                            </button>
-                                                        ` : ''}
-                                                        ${p.status === 'Booking' ? `
-                                                            <button onclick="openValidateAkadModal('${p.id}')" class="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition inline-flex items-center gap-1.5">
-                                                                <i class="fa-solid fa-file-signature"></i> Validasi Akad & Aktifkan Login
-                                                            </button>
-                                                        ` : p.status === 'Akad Aktif' ? `
-                                                            <div class="text-right">
-                                                                <div class="text-[11px] text-emerald-700 font-semibold"><i class="fa-solid fa-unlock mr-1"></i>Login Aktif</div>
-                                                                <div class="text-[10px] text-slate-400 font-mono">${p.akad.noAkad}</div>
-                                                            </div>
-                                                        ` : p.status === 'Available' ? `
-                                                            <span class="text-xs text-slate-400">—</span>
-                                                        ` : `
-                                                            <span class="text-xs font-semibold text-blue-700">Lunas</span>
-                                                        `}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        `).join('')}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    ` : ''}
 
-                    <!-- TAB 2: VERIFIKASI PEMBAYARAN -->
-                    ${adminActiveTab === 'verifikasi' ? `
-                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div class="p-4 border-b border-slate-100">
-                                <h3 class="font-bold text-slate-900">Antrean Verifikasi Pembayaran</h3>
-                                <p class="text-xs text-slate-500">Periksa bukti transfer dari nasabah sebelum menerbitkan kuitansi Lunas.</p>
-                            </div>
-                            ${pendingInstallments.length === 0 ? `
-                                <div class="p-12 text-center text-slate-400">
-                                    <i class="fa-regular fa-circle-check text-4xl mb-3 text-emerald-600/50"></i>
-                                    <p class="text-sm font-medium text-slate-600">Tidak ada pembayaran yang menunggu verifikasi saat ini.</p>
+                            ${filteredPlots.length === 0 ? `
+                                <div class="p-10 text-center text-slate-400">
+                                    <i class="fa-solid fa-magnifying-glass text-3xl mb-2"></i>
+                                    <p class="text-sm font-medium text-slate-500">Tidak ada kavling atau nasabah yang cocok dengan pencarian.</p>
                                 </div>
                             ` : `
                                 <div class="overflow-x-auto">
                                     <table class="w-full text-left text-sm">
                                         <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
                                             <tr>
-                                                <th class="px-5 py-3.5">Kavling & Nasabah</th>
-                                                <th class="px-5 py-3.5">Angsuran</th>
-                                                <th class="px-5 py-3.5">Nominal</th>
-                                                <th class="px-5 py-3.5">Detail Transfer</th>
-                                                <th class="px-5 py-3.5 text-right">Aksi</th>
+                                                <th class="px-5 py-3.5 font-semibold">Kavling</th>
+                                                <th class="px-5 py-3.5 font-semibold">Harga</th>
+                                                <th class="px-5 py-3.5 font-semibold">Nasabah / Pembeli</th>
+                                                <th class="px-5 py-3.5 font-semibold">Status</th>
+                                                <th class="px-5 py-3.5 font-semibold text-right">Aksi</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-slate-100">
-                                            ${pendingInstallments.map(c => {
-                                                const pl = db.plots.find(p => p.id === c.plotId);
-                                                return `
-                                                    <tr class="hover:bg-slate-50">
-                                                        <td class="px-5 py-4">
-                                                            <div class="font-bold text-slate-900">Blok ${pl ? pl.code : '-'}</div>
-                                                            <div class="text-xs text-slate-500">${pl && pl.buyer ? pl.buyer.name : '-'}</div>
-                                                        </td>
-                                                        <td class="px-5 py-4">Bulan ke-${c.bulanKe}</td>
-                                                        <td class="px-5 py-4 font-bold text-emerald-800">${formatRupiah(c.nominal)}</td>
-                                                        <td class="px-5 py-4 text-xs">
-                                                            <div class="font-semibold">${c.method} (${formatDate(c.paidDate)})</div>
-                                                            <div class="text-slate-500 font-mono"><i class="fa-solid fa-paperclip mr-1"></i>${c.note}</div>
-                                                            ${c.proofImage ? `
-                                                                <button onclick="openProofImageModal('${c.id}')" class="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:text-emerald-900 underline">
-                                                                    <i class="fa-regular fa-image"></i> Lihat Foto Bukti
-                                                                </button>
-                                                            ` : ''}
-                                                        </td>
-                                                        <td class="px-5 py-4 text-right whitespace-nowrap space-x-1.5">
-                                                            <button onclick="verifyPayment('${c.id}', 'approve')" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg transition">
-                                                                <i class="fa-solid fa-check mr-1"></i> Terima
+                                            ${filteredPlots.map(p => `
+                                                <tr class="hover:bg-slate-50/70 transition">
+                                                    <td class="px-5 py-3.5 whitespace-nowrap">
+                                                        <div class="font-bold text-slate-900">Blok ${p.code}</div>
+                                                        <div class="text-xs text-slate-500">${p.size}</div>
+                                                    </td>
+                                                    <td class="px-5 py-3.5 whitespace-nowrap font-semibold text-emerald-900">${formatRupiah(p.price)}</td>
+                                                    <td class="px-5 py-3.5">
+                                                        ${p.buyer ? `
+                                                            <div class="font-semibold text-slate-800">${p.buyer.name}</div>
+                                                            <div class="text-xs text-slate-500">${p.buyer.wa} • ${p.buyer.email}</div>
+                                                        ` : `<span class="text-xs text-slate-400 italic">Belum terjual</span>`}
+                                                    </td>
+                                                    <td class="px-5 py-3.5 whitespace-nowrap">
+                                                        ${getStatusBadge(p.status)}
+                                                        ${p.buyer && p.status === 'Booking' ? `<div class="text-[10px] text-amber-600 font-medium mt-1"><i class="fa-solid fa-lock mr-1"></i>Login Terkunci</div>` : ''}
+                                                        ${p.buyer && p.buyer.loginEnabled ? `<div class="text-[10px] text-emerald-700 font-medium mt-1"><i class="fa-solid fa-unlock mr-1"></i>Login Aktif</div>` : ''}
+                                                    </td>
+                                                    <td class="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                                                        ${p.status === 'Available' ? `
+                                                            <button onclick="openEditPlotPriceModal('${p.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg transition">
+                                                                <i class="fa-solid fa-pen mr-1"></i> Ubah Harga
                                                             </button>
-                                                            <button onclick="verifyPayment('${c.id}', 'reject')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg transition">
-                                                                <i class="fa-solid fa-xmark mr-1"></i> Tolak
+                                                            <button onclick="openAddBookingModal('${p.id}')" class="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition shadow-sm">
+                                                                <i class="fa-solid fa-user-plus mr-1"></i> Jual / Booking
                                                             </button>
-                                                        </td>
-                                                    </tr>
-                                                `;
-                                            }).join('')}
+                                                        ` : p.status === 'Booking' ? `
+                                                            <button onclick="openValidateAkadModal('${p.id}')" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-emerald-950 text-xs font-bold rounded-lg transition shadow-sm">
+                                                                <i class="fa-solid fa-check-double mr-1"></i> Validasi Akad
+                                                            </button>
+                                                        ` : `
+                                                            <button onclick="openPlotProgressModal('${p.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-semibold rounded-lg transition">
+                                                                <i class="fa-solid fa-list-check mr-1"></i> Sisa Cicilan
+                                                            </button>
+                                                            <button onclick="openMouModal('${p.id}')" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition">
+                                                                <i class="fa-solid fa-file-pdf mr-1"></i> MOU Akad
+                                                            </button>
+                                                        `}
+                                                    </td>
+                                                </tr>
+                                            `).join('')}
                                         </tbody>
                                     </table>
                                 </div>
@@ -1261,29 +2591,133 @@
                         </div>
                     ` : ''}
 
-                    <!-- TAB 3: LAPORAN RINGKAS -->
-                    ${adminActiveTab === 'laporan' ? `
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
-                                <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
-                                    <i class="fa-solid fa-wallet text-emerald-700"></i> Ringkasan Arus Kas Cicilan
-                                </h3>
-                                <div class="space-y-3 text-sm">
-                                    <div class="flex justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-                                        <span class="text-emerald-800 font-medium">Total Cicilan Lunas (${paidInstallments.length} bln)</span>
-                                        <span class="font-extrabold text-emerald-900">${formatRupiah(totalPemasukanCicilan)}</span>
+                    <!-- TAB 2: VERIFIKASI BAYAR -->
+                    ${adminActiveTab === 'verifikasi' ? `
+                        <div class="space-y-5">
+                        ${overdueInstallments.length > 0 ? `
+                            <div class="bg-white rounded-2xl border border-rose-200 shadow-sm overflow-hidden">
+                                <div class="p-4 border-b border-rose-100 bg-rose-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <h3 class="font-bold text-rose-900"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Tagihan Menunggak / Lewat Jatuh Tempo</h3>
+                                        <p class="text-xs text-rose-700">Kirim pengingat WhatsApp 1 klik sesuai Pasal 5 MOU Akad.</p>
                                     </div>
-                                    <div class="flex justify-between p-3 rounded-xl bg-amber-50 border border-amber-100">
-                                        <span class="text-amber-800 font-medium">Menunggu Verifikasi (${pendingInstallments.length} bln)</span>
-                                        <span class="font-extrabold text-amber-900">${formatRupiah(pendingInstallments.reduce((s,c)=>s+c.nominal,0))}</span>
-                                    </div>
-                                    <div class="flex justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                                        <span class="text-slate-600 font-medium">Sisa Piutang Berjalan</span>
-                                        <span class="font-extrabold text-slate-900">${formatRupiah(totalSisaTagihan)}</span>
-                                    </div>
+                                    <span class="inline-flex items-center px-3 py-1 rounded-full bg-rose-600 text-white text-xs font-bold">
+                                        ${overdueInstallments.length} Angsuran Telat
+                                    </span>
+                                </div>
+                                <div class="divide-y divide-rose-100">
+                                    ${overdueInstallments.slice(0, 8).map(c => {
+                                        const plot = db.plots.find(p => p.id === c.plotId);
+                                        const buyerName = plot && plot.buyer ? plot.buyer.name : '-';
+                                        const buyerWa = plot && plot.buyer ? plot.buyer.wa : '';
+                                        const plotCode = plot ? plot.code : '-';
+                                        const isSp3 = c.daysLate >= 90;
+                                        return `
+                                            <div class="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-rose-50/30 transition">
+                                                <div class="space-y-0.5">
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <span class="font-bold text-slate-900">Blok ${plotCode}</span>
+                                                        <span class="text-xs text-slate-600">• ${buyerName}</span>
+                                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">Terlambat ${c.daysLate} hari</span>
+                                                        ${isSp3 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-700 text-white">Risiko SP-3</span>` : ''}
+                                                    </div>
+                                                    <div class="text-xs text-slate-500">Angsuran Bulan ke-<strong>${c.bulanKe}</strong> • Jatuh Tempo: ${formatDate(c.jatuhTempo)}</div>
+                                                </div>
+                                                <div class="flex items-center gap-2 md:justify-end">
+                                                    <div class="text-sm font-extrabold text-rose-800 mr-1">${formatRupiah(c.nominal)}</div>
+                                                    <button onclick="sendWaReminder('${buyerWa}', '${buyerName.replace(/'/g, '')}', '${plotCode}', ${c.bulanKe}, ${c.nominal}, ${c.daysLate})" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition inline-flex items-center gap-1.5">
+                                                        <i class="fa-brands fa-whatsapp"></i> Kirim WA Pengingat
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
                                 </div>
                             </div>
-                            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                        ` : ''}
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <h3 class="font-bold text-slate-900">Antrean Verifikasi Pembayaran</h3>
+                                    <p class="text-xs text-slate-500">Periksa bukti transfer nasabah sebelum mengonfirmasi lunas.</p>
+                                </div>
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                                    <i class="fa-regular fa-clock"></i> ${pendingInstallments.length} Menunggu
+                                </span>
+                            </div>
+                            ${pendingInstallments.length === 0 ? `
+                                <div class="p-10 text-center text-slate-400">
+                                    <i class="fa-solid fa-circle-check text-3xl text-emerald-600 mb-2"></i>
+                                    <p class="text-sm font-medium text-slate-600">Tidak ada pembayaran yang menunggu verifikasi saat ini.</p>
+                                </div>
+                            ` : `
+                                <div class="divide-y divide-slate-100">
+                                    ${pendingInstallments.map(c => {
+                                        const plot = db.plots.find(p => p.id === c.plotId);
+                                        return `
+                                            <div class="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
+                                                <div class="space-y-1">
+                                                    <div class="flex flex-wrap items-center gap-2">
+                                                        <span class="font-bold text-slate-900">Blok ${plot ? plot.code : '-'}</span>
+                                                        <span class="text-xs text-slate-500">• ${plot && plot.buyer ? plot.buyer.name : '-'}</span>
+                                                        ${getStatusBadge(c.status)}
+                                                    </div>
+                                                    <div class="text-xs text-slate-600">
+                                                        Angsuran Bulan ke-<strong>${c.bulanKe}</strong> • ${formatDate(c.paidDate)} • <strong>${c.method || '-'}</strong>
+                                                    </div>
+                                                    <div class="text-xs text-slate-500">Catatan: ${c.note || '-'}</div>
+                                                </div>
+                                                <div class="flex flex-wrap items-center gap-2 md:justify-end">
+                                                    <div class="text-base font-extrabold text-emerald-900 mr-2">${formatRupiah(c.nominal)}</div>
+                                                    ${plot ? `
+                                                        <button onclick="openPlotProgressModal('${plot.id}')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition">
+                                                            <i class="fa-solid fa-list-check mr-1"></i> Cek Sisa Pokok
+                                                        </button>
+                                                    ` : ''}
+                                                    ${c.proofImage ? `
+                                                        <button onclick="openProofImageModal('${c.id}')" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition">
+                                                            <i class="fa-regular fa-image mr-1"></i> Lihat Foto Bukti
+                                                        </button>
+                                                    ` : ''}
+                                                    <button onclick="verifyPayment('${c.id}', 'reject')" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg transition">
+                                                        <i class="fa-solid fa-xmark mr-1"></i> Tolak
+                                                    </button>
+                                                    <button onclick="verifyPayment('${c.id}', 'approve')" class="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+                                                        <i class="fa-solid fa-check mr-1"></i> Terima
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            `}
+                        </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- TAB 4: LAPORAN RINGKAS -->
+                    ${adminActiveTab === 'laporan' ? `
+                        <div class="space-y-4">
+                            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <h3 class="font-bold text-slate-900 flex items-center gap-2">
+                                        <i class="fa-solid fa-download text-emerald-700"></i> Backup Data (Excel / CSV)
+                                    </h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Unduh rekap data proyek untuk arsip, pembukuan, atau dicetak sewaktu-waktu.</p>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    <button onclick="exportAllPlotsExcel()" class="px-3.5 py-2 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-excel"></i> Backup Kavling
+                                    </button>
+                                    <button onclick="exportAllInstallmentsExcel()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-excel"></i> Backup Cicilan
+                                    </button>
+                                    <button onclick="exportCashbookExcel()" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-emerald-950 text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-excel"></i> Backup Buku Kas
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
                                     <i class="fa-solid fa-chart-column text-amber-600"></i> Distribusi Status Kavling
                                 </h3>
@@ -1306,12 +2740,13 @@
                                 </div>
                             </div>
                         </div>
+                        </div>
                     ` : ''}
                 </main>
 
                 <!-- Mobile Bottom Navigation Bar (Admin) -->
                 <nav class="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
-                    <div class="grid grid-cols-4 h-16 px-1">
+                    <div class="grid grid-cols-5 h-16 px-1">
                         <button onclick="adminActiveTab='kavling'; render()" class="flex flex-col items-center justify-center gap-1 rounded-xl transition ${adminActiveTab==='kavling' ? 'text-emerald-800 font-bold' : 'text-slate-500 hover:text-emerald-700'}">
                             <i class="fa-solid fa-map-location-dot text-lg"></i>
                             <span class="text-[10px] leading-none">Kavling</span>
@@ -1322,6 +2757,10 @@
                                 ${pendingInstallments.length > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center shadow">${pendingInstallments.length}</span>` : ''}
                             </div>
                             <span class="text-[10px] leading-none">Verifikasi</span>
+                        </button>
+                        <button onclick="adminActiveTab='keuangan'; render()" class="flex flex-col items-center justify-center gap-1 rounded-xl transition ${adminActiveTab==='keuangan' ? 'text-emerald-800 font-bold' : 'text-slate-500 hover:text-emerald-700'}">
+                            <i class="fa-solid fa-wallet text-lg"></i>
+                            <span class="text-[10px] leading-none">Keuangan</span>
                         </button>
                         <button onclick="adminActiveTab='laporan'; render()" class="flex flex-col items-center justify-center gap-1 rounded-xl transition ${adminActiveTab==='laporan' ? 'text-emerald-800 font-bold' : 'text-slate-500 hover:text-emerald-700'}">
                             <i class="fa-solid fa-chart-pie text-lg"></i>
@@ -1391,6 +2830,9 @@
                             </span>
                             <h1 class="text-2xl sm:text-3xl font-extrabold">Selamat Datang, ${plot.buyer.name}</h1>
                             <p class="text-emerald-100 text-sm mt-1">
+                                Kavling <strong>Blok ${plot.code}</strong> (${plot.size}) • No. Akad: <span class="font-mono text-amber-200">${plot.akad.noAkad || '-'}</span>
+                            </p>
+                        </div>
                         <div class="bg-white/10 border border-white/20 rounded-2xl p-4 backdrop-blur-sm min-w-[220px]">
                             <div class="text-xs text-emerald-200">Tanggal Tanda Tangan Akad</div>
                             <div class="font-bold text-base mt-0.5">${formatDate(plot.akad.tanggalAkad)}</div>
@@ -1468,12 +2910,15 @@
                         ` : `
                             <!-- Mobile Friendly Touch Cards -->
                             <div class="md:hidden divide-y divide-slate-100">
-                                ${visibleInstallments.map(c => `
-                                    <div class="p-4 flex flex-col gap-3">
+                                ${visibleInstallments.map(c => {
+                                    const lateDays = c.status === 'Belum Bayar' ? getDaysOverdue(c.jatuhTempo) : 0;
+                                    return `
+                                    <div class="p-4 flex flex-col gap-3 ${lateDays > 0 ? 'bg-rose-50/40' : ''}">
                                         <div class="flex items-start justify-between gap-2">
                                             <div>
                                                 <div class="font-bold text-slate-900 text-sm">Angsuran Bulan ke-${c.bulanKe}</div>
                                                 <div class="text-xs text-slate-500 mt-0.5"><i class="fa-regular fa-calendar mr-1"></i>Jatuh tempo ${formatDate(c.jatuhTempo)}</div>
+                                                ${lateDays > 0 ? `<div class="text-[11px] font-bold text-rose-600 mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Terlambat ${lateDays} hari</div>` : ''}
                                             </div>
                                             ${getStatusBadge(c.status)}
                                         </div>
@@ -1492,7 +2937,7 @@
                                             `}
                                         </div>
                                     </div>
-                                `).join('')}
+                                `;}).join('')}
                             </div>
 
                             <!-- Desktop & Tablet Compact Table -->
@@ -1508,27 +2953,32 @@
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
-                                        ${visibleInstallments.map(c => `
-                                            <tr class="hover:bg-slate-50/70 transition">
+                                        ${visibleInstallments.map(c => {
+                                            const lateDays = c.status === 'Belum Bayar' ? getDaysOverdue(c.jatuhTempo) : 0;
+                                            return `
+                                            <tr class="hover:bg-slate-50/70 transition ${lateDays > 0 ? 'bg-rose-50/40' : ''}">
                                                 <td class="px-5 py-3.5 font-semibold text-slate-900">Bulan ke-${c.bulanKe}</td>
-                                                <td class="px-5 py-3.5 text-slate-600 whitespace-nowrap">${formatDate(c.jatuhTempo)}</td>
+                                                <td class="px-5 py-3.5 text-slate-600 whitespace-nowrap">
+                                                    ${formatDate(c.jatuhTempo)}
+                                                    ${lateDays > 0 ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5"><i class="fa-solid fa-triangle-exclamation mr-0.5"></i>Terlambat ${lateDays} hari</div>` : ''}
+                                                </td>
                                                 <td class="px-5 py-3.5 font-semibold text-slate-800 whitespace-nowrap">${formatRupiah(c.nominal)}</td>
                                                 <td class="px-5 py-3.5 whitespace-nowrap">${getStatusBadge(c.status)}</td>
                                                 <td class="px-5 py-3.5 text-right whitespace-nowrap">
                                                     ${c.status === 'Belum Bayar' ? `
                                                         <button onclick="openPayModal('${c.id}')" class="px-3.5 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition shadow-sm">
-                                                            <i class="fa-solid fa-upload mr-1"></i> Bayar / Upload Bukti
+                                                            <i class="fa-solid fa-camera mr-1"></i> Bayar / Foto
                                                         </button>
                                                     ` : c.status === 'Menunggu Verifikasi' ? `
-                                                        <span class="text-xs text-amber-700 font-medium"><i class="fa-regular fa-clock mr-1"></i>Sedang Dicek Admin</span>
+                                                        <span class="text-xs text-amber-700 font-semibold bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-100"><i class="fa-regular fa-clock mr-1"></i>Dicek Admin</span>
                                                     ` : `
-                                                        <button onclick="openReceiptModal('${c.id}')" class="px-3.5 py-1.5 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition">
-                                                            <i class="fa-solid fa-print mr-1"></i> Cetak Kuitansi
+                                                        <button onclick="openReceiptModal('${c.id}')" class="px-3.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-lg transition">
+                                                            <i class="fa-solid fa-print mr-1"></i> Kuitansi
                                                         </button>
                                                     `}
                                                 </td>
                                             </tr>
-                                        `).join('')}
+                                        `;}).join('')}
                                     </tbody>
                                 </table>
                             </div>
